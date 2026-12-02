@@ -1,6 +1,6 @@
 # redisx checklist
 
-本文件只复述本仓已有门禁，不新增义务。命令差异以 [README.md](README.md)「门禁」（若有）与 `.github/workflows/ci.yml` 为准。`[x]` 表示本轮已在 crate 根目录跑过且退出码为 0。
+本文件只复述本仓已有门禁，不新增义务。命令差异以 [README.md](README.md)「门禁」（若有）与 `.gitlab-ci.yml` 为准。`[x]` 表示本轮已在 crate 根目录跑过且退出码为 0。
 
 来源：工作区 README「质量门禁」默认四条（本仓 README 无「门禁」节）
 
