@@ -42,6 +42,7 @@
 - **回溯**：`docs/标准.md` §5 验收命令全部离线；`tests/e2e_redis.rs` 的 `e2e_live_full_journey` 与 `tests/live_redis.rs` 为 `#[ignore]` 真连面，凭据只读工作区根 `.config/redisx.env`。
 - **现状**：本工作区登记「本会话未跑」；`url` 2.5.9 与 CI 迁移对断言无影响（r3 阶段 3 UK3），但真连面自合入以来无读数。
 - **候选改动**：登记一次真连验证任务（需 `.config/redisx.env` 与可达 Redis），跑 `cargo test --test e2e_redis -- --include-ignored` 与 `cargo test --test live_redis -- --include-ignored`，读数回写工作区 `data-flywheel.md`。**不产生合入权**。
+- **验证读数（2026-12-03，`582a3ed` + 本分支，凭据 `.config/redisx.env`）**：`e2e_live_full_journey` PASS；`live_redis` 11/11 PASS（connect/ping/health/close、retry/deadline、Lua eval_sha、事务/pipeline、分布式锁、pubsub、config 入口、KV/TTL、pool 生命周期、streams、hash/list/set/zset）。真连面自 #15 合入以来首次有读数；读数已回写工作区 `specs/repos/infra/redisx/data-flywheel.md`。
 
 ## 不列入（已核对无差额）
 
