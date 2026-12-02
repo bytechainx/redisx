@@ -8,7 +8,7 @@
 
 ## 技术栈
 
-- Rust edition 2021, rust-version 1.75
+- Rust edition 2021, rust-version 1.88
 - 关键依赖: `redis` 0.27（tokio-comp / connection-manager / cluster-async / sentinel / rustls TLS）、`tokio`、`thiserror`、`serde`、`serde_json`、`toml`、`tracing`、`url`、`bytes`、`futures-*`
 - feature `pubsub`（默认开启）：原始 Pub/Sub 会话（`RedisPubSub` / `RedisPubSubMessage`）
 - 零内部耦合，不依赖 kernel/contracts 等私有 crate
