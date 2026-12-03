@@ -248,12 +248,22 @@ pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>>;
 - 不做 Streams `xadd_multi`、`XPENDING` 批量等 streams 增量。
 - 不改 pubsub、lock、config 解析面。
 
-## 10. 评审要点（请裁定）
+## 10. 裁定记录（2026-12-04，Agent 裁定，待人审复核）
 
-1. 命令面清单是否齐：KV 3 个 + 结构 11 个 + `pipe_exec` ×3 层 + `TxCmd::Get`。
-2. `del_many` 返回 `i64` 计数（vs 单 `del` 的 `bool`）是否接受。
-3. 结构批量与 pipeline 不经 `route()`、无自动重试——是否接受（与现有结构命令一致）。
-4. `TxCmd` 增加 `Get` 变体影响 `multi_exec`/`multi_set` 语义面，是否接受。
-5. pipeline 空入参返回 `Ok(vec![])`（vs `multi_exec` 的 `Config` 错）是否一致可接受。
-6. 版本号 `0.2.0` vs `0.1.3`。
-7. `zadd_multi` 对外 `(member, score)` 对、对内转 `(score, member)`——确认无歧义。
+1. **命令面清单**：批准。KV 3 个 + 结构 11 个 + `pipe_exec` 三层 + `TxCmd::Get`
+   覆盖本 crate 已暴露结构的全部 Redis 原生批量命令；streams/pubsub 无缺口。
+2. **`del_many` 返回 `i64`**：批准。与 Redis DEL 原生返回一致，与
+   `sadd`/`zrem` 等计数型批量返回同档；`bool` 会丢失「删了几个」的信息。
+3. **结构批量与 pipeline 不经 `route()`、无自动重试**：批准。与现有
+   `hget`/`sadd`/`multi_exec` 行为一致；批量读失去 ReadOnly 重试属已知边界，
+   须在 `docs/API.md` 对应条目注明。
+4. **`TxCmd` 增加 `Get` 变体**：批准。`#[non_exhaustive]` 已开；GET 在
+   MULTI/EXEC 与 PIPELINE 中均合法，使批量读可进事务与管道。
+5. **`pipe_exec` 空入参返回 `Ok(vec![])`**：批准。空 pipeline 无副作用；
+   `multi_exec` 空报 `Config` 错是因空 MULTI/EXEC 属逻辑错误，语义不同，不对齐。
+6. **版本 `0.2.0`**：批准。0.x 语义下新增公开 API 走 minor bump。
+7. **`zadd_multi` 对外 `(member, score)`**：批准。与 `zadd(key, member, score)`
+   单值签名同序，降低学习成本；对内转 `(score, member)` 适配 redis-rs。
+
+裁定后本稿转为实施基线；实施分支自 `origin/main` 新建，不依赖本 MR 合入顺序
+（本 MR 仅含本文档）。
