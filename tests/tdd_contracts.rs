@@ -39,29 +39,31 @@
 //! // TDD-PROBE: RedisClient::zmscore | 变异：zmscore 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
 //! // TDD-PROBE: RedisClient::zrem_multi | 变异：zrem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
 //! // TDD-PROBE: RedisClient::pipe_exec | 变异：pipe_exec 空入参返回 Err 或非空未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: TxCmd::get | 变异：TxCmd::Get 变体缺失或 command_name/key 分支错误 | 红=transaction_command_construction | 绿=transaction_command_construction
-//! // TDD-PROBE: RedisOperation::DeleteMany | 变异：DeleteMany 误归 ReadOnly 自动重试 | 红=retry_safety_and_atomicity_contracts | 绿=retry_safety_and_atomicity_contracts
+//! // TDD-PROBE: TxCmd::Get | 变异：TxCmd::Get 变体缺失或 command_name/key 分支错误 | 红=transaction_command_construction | 绿=transaction_command_construction
+//! // TDD-PROBE: TxCmd::get | 变异：TxCmd::get 构造器缺失或返回错误变体 | 红=transaction_command_construction | 绿=transaction_command_construction
+//! // TDD-PROBE: RedisOperation::DeleteMany | 变异：DeleteMany 误归 ReadOnly 自动重试或原子性误归 SingleCommand | 红=retry_safety_and_atomicity_contracts | 绿=retry_safety_and_atomicity_contracts
 //! // TDD-PROBE: RedisPool::mget | 变异：pool mget 未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
 //! // TDD-PROBE: RedisPool::mset | 变异：pool mset 未建连返回 Ok(()) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
 //! // TDD-PROBE: RedisPool::del_many | 变异：pool del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
 //! // TDD-PROBE: RedisPool::pipe_exec | 变异：pool pipe_exec 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisPoolPermit::mget | 变异：permit mget 未建连返回 Ok | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
-//! // TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 未建连返回 Ok(()) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
-//! // TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 未建连返回 Ok(0) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
-//! // TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 未建连返回 Ok(vec![]) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
+//! // TDD-PROBE: RedisPoolPermit::mget | 变异：permit mget 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+//! // TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+//! // TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+//! // TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
 //!
-//! 说明：`RedisPoolPermit` 只能经 `RedisPool::acquire()` 获得，离线无法构造，
-//! 其四个批量入口的 TDD-PROBE 如实指向 `#[ignore]` live 用例
-//! `live_batch_io_permit_pool_and_pipe`（`tests/live_redis.rs`），离线 `cargo test`
-//! 不覆盖该探测——这是 permit 层探测强度的已知边界，非遗漏。
+//! 说明：`RedisPoolPermit` 只能经 `RedisPool::acquire()` 获得，离线无法构造实例，
+//! 其四个批量入口的运行期行为探测由 `tests/live_redis.rs` 的
+//! `live_batch_io_permit_pool_and_pipe`（`#[ignore]`，需真实 Redis）承担；
+//! 离线侧以 `permit_batch_api_surface_contract` 编译期钉住方法签名存在性。
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use redisx::{
-    RedisClient, RedisConfig, RedisError, RedisMode, RedisPool, TxCmd, ENV_ADDR,
-    ENV_BLOCKING_TIMEOUT_MS, ENV_DB, ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD,
-    ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL, ENV_USERNAME, ENV_WARMUP,
+    RedisAtomicity, RedisClient, RedisConfig, RedisError, RedisMode, RedisOperation, RedisPool,
+    RedisPoolPermit, RedisRetrySafety, TxCmd, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS, ENV_DB,
+    ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL,
+    ENV_USERNAME, ENV_WARMUP,
 };
 
 /// 环境变量是进程级共享状态；本文件内串行化修改，避免并行用例互相干扰。
@@ -444,5 +446,64 @@ fn error_is_retryable_classification() {
         RedisError::Internal(String::new()),
     ] {
         assert!(!permanent.is_retryable(), "不得自动重试: {permanent}");
+    }
+}
+
+/// `TxCmd` 命令构造契约：`Get` 变体、`get` 构造器与 `command_name`/`key` 分支。
+#[test]
+fn transaction_command_construction() {
+    let get = TxCmd::get("k");
+    assert!(matches!(get, TxCmd::Get { .. }));
+    assert_eq!(get.command_name(), "GET");
+    assert_eq!(get.key(), "k");
+
+    let direct = TxCmd::Get {
+        key: String::from("k2"),
+    };
+    assert_eq!(direct.command_name(), "GET");
+    assert_eq!(direct.key(), "k2");
+
+    assert_eq!(TxCmd::set("s", b"v".to_vec()).command_name(), "SET");
+    assert_eq!(TxCmd::del("d").command_name(), "DEL");
+    assert_eq!(TxCmd::incr("i").command_name(), "INCR");
+}
+
+/// `RedisOperation::DeleteMany` 重试安全与原子性分类契约。
+#[test]
+fn retry_safety_and_atomicity_contracts() {
+    assert_eq!(
+        RedisOperation::DeleteMany.retry_safety(),
+        RedisRetrySafety::AmbiguousWrite
+    );
+    assert_eq!(
+        RedisOperation::DeleteMany.atomicity(),
+        RedisAtomicity::MultiKeySingleSlot
+    );
+    // 对照组：MGET 只读可重试，INCR 永不自动重试。
+    assert_eq!(
+        RedisOperation::Mget.retry_safety(),
+        RedisRetrySafety::ReadOnly
+    );
+    assert_eq!(
+        RedisOperation::Incr.retry_safety(),
+        RedisRetrySafety::NeverAutomatic
+    );
+}
+
+/// `RedisPoolPermit` 批量入口的编译期 API 面契约。
+///
+/// permit 只能经 `RedisPool::acquire()` 获得，离线无法构造实例；
+/// 此处以一个永不执行的 async 块钉住四个批量方法的签名存在性，
+/// 运行期行为由 `tests/live_redis.rs::live_batch_io_permit_pool_and_pipe` 覆盖。
+#[test]
+fn permit_batch_api_surface_contract() {
+    #[allow(dead_code)]
+    async fn surface(permit: &RedisPoolPermit) {
+        let _ = permit.mget(&["k"]).await;
+        let _ = permit.mset(&[("k", &b"v"[..])]).await;
+        let _ = permit.del_many(&["k"]).await;
+        let _ = permit
+            .pipe_exec(&[TxCmd::get("k"), TxCmd::set("k2", b"v".to_vec())])
+            .await;
     }
 }
