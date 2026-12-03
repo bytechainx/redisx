@@ -188,7 +188,8 @@ pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>>;
 - Permit 侧经 `execute_with_total_deadline`/`run_timed` 在单命令预算内执行整条 pipeline
   （pipeline 在服务端视角是一段连续请求，计入一次命令预算合理）。
 - Pool 侧 `acquire()` 转发。
-- `TxCmd` 从 `crate::transaction` 引用，permit/pool 模块新增该 import。
+- `TxCmd` 定义在 `crate::tx_cmd`（叶子模块），permit/pool 经 `crate::tx_cmd` 引用，
+  避免 `client → pool → transaction → client` 模块环（module-rules MR-DEP-001）。
 
 ## 6. 重试 / 原子性矩阵影响
 

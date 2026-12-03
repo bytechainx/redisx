@@ -41,7 +41,8 @@ src/
 ├── resilience.rs # RetryConfig / with_retry / RedisOperation / RedisRetrySafety / RedisAtomicity
 ├── streams.rs    # StreamEntry
 ├── structures.rs # 核心数据结构命令封装
-└── transaction.rs# TxCmd 事务命令
+├── transaction.rs# MULTI/EXEC 与 PIPELINE 的 RedisClient 入口（impl 块）
+└── tx_cmd.rs     # TxCmd 事务/管道命令类型（叶子模块，破 client→pool→transaction→client 环）
 
 tests/            # config_and_env.rs · public_api.rs · pure_behavior.rs · unreachable_connect.rs
 benches/          # hot_path.rs（harness = false，离线基准）

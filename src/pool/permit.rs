@@ -11,7 +11,7 @@ use tokio::time::timeout;
 
 use crate::error::{RedisError, RedisResult};
 use crate::error_map::map_redis_result;
-use crate::transaction::TxCmd;
+use crate::tx_cmd::TxCmd;
 
 use super::kv;
 use super::{RedisBackend, RedisPoolPermit};

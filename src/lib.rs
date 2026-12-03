@@ -75,6 +75,7 @@ mod resilience;
 mod streams;
 mod structures;
 mod transaction;
+mod tx_cmd;
 
 #[cfg(feature = "pubsub")]
 mod pubsub;
@@ -91,7 +92,7 @@ pub use ext::{generate_lock_token, lock_token_matches, RedisLock};
 pub use pool::{RedisHealth, RedisMetricsSnapshot, RedisPool, RedisPoolPermit, RedisPoolStats};
 pub use resilience::{with_retry, RedisAtomicity, RedisOperation, RedisRetrySafety, RetryConfig};
 pub use streams::StreamEntry;
-pub use transaction::TxCmd;
+pub use tx_cmd::TxCmd;
 
 #[cfg(feature = "pubsub")]
 pub use pubsub::{RedisPubSub, RedisPubSubMessage};

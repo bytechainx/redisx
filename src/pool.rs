@@ -19,7 +19,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::config::{RedisConfig, RedisMode};
 use crate::error::{RedisError, RedisResult};
 use crate::error_map::map_redis_result;
-use crate::transaction::TxCmd;
+use crate::tx_cmd::TxCmd;
 
 #[cfg(feature = "pubsub")]
 use crate::pubsub::RedisPubSub;
