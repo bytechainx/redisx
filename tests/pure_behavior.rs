@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use redisx::{
     generate_lock_token, lock_token_matches, map_redis_error, map_redis_result, with_retry,
-    RedisAtomicity, RedisError, RedisOperation, RedisRetrySafety, RetryConfig, StreamEntry, TxCmd,
+    RedisAtomicity, RedisConfig, RedisError, RedisOperation, RedisPool, RedisRetrySafety,
+    RetryConfig, StreamEntry, TxCmd,
 };
 
 fn mapped(kind: redis::ErrorKind, message: &'static str) -> RedisError {
@@ -385,4 +386,38 @@ fn stream_entry_field_lookup() {
     assert_eq!(entry.field("kind"), Some(b"trade".as_slice()));
     assert_eq!(entry.field("payload"), Some([0_u8, 1, 255].as_slice()));
     assert_eq!(entry.field("missing"), None);
+}
+
+#[test]
+fn secrets_do_not_leak_via_errors_metrics_or_endpoint() {
+    const PASSWORD: &str = "s3cr3t-leak-probe-9f8e";
+    let config = RedisConfig::builder()
+        .addr("127.0.0.1:6379")
+        .password(PASSWORD)
+        .build()
+        .expect("builder 合法");
+    assert!(config.has_password());
+
+    // 错误面：URL 解析失败与 TOML 明文拒绝，错误文本及其 Debug 均不得回显密码。
+    let url_err = RedisConfig::from_url("redis://:s3cr3t-leak-probe-9f8e@bad host")
+        .expect_err("非法 URL 必须失败");
+    let toml_err = RedisConfig::from_toml("password = \"s3cr3t-leak-probe-9f8e\"")
+        .expect_err("TOML 明文密码必须被拒绝");
+    for err in [&url_err, &toml_err] {
+        assert!(
+            !err.to_string().contains(PASSWORD),
+            "错误文本泄漏密码: {err}"
+        );
+        assert!(
+            !format!("{err:?}").contains(PASSWORD),
+            "错误 Debug 泄漏密码: {err}"
+        );
+    }
+
+    // 观测面：config Debug / display_endpoint、池 metrics_snapshot / endpoint（离线构造）。
+    assert!(!format!("{config:?}").contains(PASSWORD));
+    assert!(!config.display_endpoint().contains(PASSWORD));
+    let pool = RedisPool::new(config).expect("new 不连服务");
+    assert!(!format!("{:?}", pool.metrics_snapshot()).contains(PASSWORD));
+    assert!(!pool.endpoint().contains(PASSWORD));
 }
