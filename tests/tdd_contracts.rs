@@ -27,14 +27,36 @@
 //! // TDD-PROBE: RedisPool::ping | 变异：ping 未建连时返回 Ok | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
 //! // TDD-PROBE: RedisPool::health_check | 变异：health_check 未探活即返回快照 | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
 //! // TDD-PROBE: RedisError::is_retryable | 变异：Conflict 计入可重试 | 红=error_is_retryable_classification | 绿=error_is_retryable_classification
+//! // TDD-PROBE: RedisClient::del_many | 变异：del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::hget_multi | 变异：hget_multi 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::hset_multi | 变异：hset_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::lpush_multi | 变异：lpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::rpush_multi | 变异：rpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::sadd_multi | 变异：sadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::srem_multi | 变异：srem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::smismember | 变异：smismember 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::zadd_multi | 变异：zadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::zmscore | 变异：zmscore 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::zrem_multi | 变异：zrem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisClient::pipe_exec | 变异：pipe_exec 空入参返回 Err 或非空未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: TxCmd::get | 变异：TxCmd::Get 变体缺失或 command_name/key 分支错误 | 红=transaction_command_construction | 绿=transaction_command_construction
+//! // TDD-PROBE: RedisOperation::DeleteMany | 变异：DeleteMany 误归 ReadOnly 自动重试 | 红=retry_safety_and_atomicity_contracts | 绿=retry_safety_and_atomicity_contracts
+//! // TDD-PROBE: RedisPool::mget | 变异：pool mget 未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisPool::mset | 变异：pool mset 未建连返回 Ok(()) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisPool::del_many | 变异：pool del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisPool::pipe_exec | 变异：pool pipe_exec 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+//! // TDD-PROBE: RedisPoolPermit::mget | 变异：permit mget 未建连返回 Ok | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
+//! // TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 未建连返回 Ok(()) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
+//! // TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 未建连返回 Ok(0) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
+//! // TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 未建连返回 Ok(vec![]) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use redisx::{
-    RedisClient, RedisConfig, RedisError, RedisMode, RedisPool, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS,
-    ENV_DB, ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS,
-    ENV_URL, ENV_USERNAME, ENV_WARMUP,
+    RedisClient, RedisConfig, RedisError, RedisMode, RedisPool, TxCmd, ENV_ADDR,
+    ENV_BLOCKING_TIMEOUT_MS, ENV_DB, ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD,
+    ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL, ENV_USERNAME, ENV_WARMUP,
 };
 
 /// 环境变量是进程级共享状态；本文件内串行化修改，避免并行用例互相干扰。
@@ -307,6 +329,71 @@ async fn pool_connect_refused_errors() {
     .expect("connect 必须受内部超时约束");
     let error = result.expect_err("不可达地址不得建池成功");
     assert!(error.is_retryable() || matches!(error, RedisError::Connection(_)));
+}
+
+/// 批量读写入口：非空批量在未建连 client / pool 上必须 fail-closed；
+/// 空入参短路返回 `Ok`（client 侧不触网，pool 侧 acquire 先失败也属 fail-closed）。
+#[tokio::test]
+async fn batch_io_fail_closed_and_empty_short_circuit() {
+    let client = disconnected_client();
+    let pool = RedisPool::new(RedisConfig::default()).expect("仅校验配置");
+
+    // 非空批量：未建连不得伪装成功。
+    assert!(matches!(
+        client.del_many(&["a", "b"]).await,
+        Err(RedisError::Connection(_))
+    ));
+    assert!(client.mget(&["a"]).await.is_err());
+    assert!(client.mset(&[("a", b"1".as_slice())]).await.is_err());
+    assert!(client.hget_multi("h", &["f"]).await.is_err());
+    assert!(client
+        .hset_multi("h", &[("f", b"v".as_slice())])
+        .await
+        .is_err());
+    assert!(client.lpush_multi("l", &[b"v".to_vec()]).await.is_err());
+    assert!(client.rpush_multi("l", &[b"v".to_vec()]).await.is_err());
+    assert!(client.sadd_multi("s", &[b"m".to_vec()]).await.is_err());
+    assert!(client.srem_multi("s", &[b"m".to_vec()]).await.is_err());
+    assert!(client.smismember("s", &[b"m".to_vec()]).await.is_err());
+    assert!(client
+        .zadd_multi("z", &[(b"m".to_vec(), 1.0)])
+        .await
+        .is_err());
+    assert!(client.zmscore("z", &[b"m".to_vec()]).await.is_err());
+    assert!(client.zrem_multi("z", &[b"m".to_vec()]).await.is_err());
+    assert!(client.pipe_exec(&[TxCmd::get("k")]).await.is_err());
+    assert!(pool.mget(&["a"]).await.is_err());
+    assert!(pool.mset(&[("a", b"1".as_slice())]).await.is_err());
+    assert!(pool.del_many(&["a"]).await.is_err());
+    assert!(pool.pipe_exec(&[TxCmd::get("k")]).await.is_err());
+
+    // 空入参短路：client 侧返回 Ok 且不触网（未建连也成立）。
+    assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
+    assert!(client.mget(&[]).await.expect("空 MGET").is_empty());
+    client.mset(&[]).await.expect("空 MSET");
+    assert!(client
+        .hget_multi("h", &[])
+        .await
+        .expect("空 HMGET")
+        .is_empty());
+    assert_eq!(client.hset_multi("h", &[]).await.expect("空 HSET"), 0);
+    assert_eq!(client.lpush_multi("l", &[]).await.expect("空 LPUSH"), 0);
+    assert_eq!(client.rpush_multi("l", &[]).await.expect("空 RPUSH"), 0);
+    assert_eq!(client.sadd_multi("s", &[]).await.expect("空 SADD"), 0);
+    assert_eq!(client.srem_multi("s", &[]).await.expect("空 SREM"), 0);
+    assert!(client
+        .smismember("s", &[])
+        .await
+        .expect("空 SMISMEMBER")
+        .is_empty());
+    assert_eq!(client.zadd_multi("z", &[]).await.expect("空 ZADD"), 0);
+    assert!(client
+        .zmscore("z", &[])
+        .await
+        .expect("空 ZMSCORE")
+        .is_empty());
+    assert_eq!(client.zrem_multi("z", &[]).await.expect("空 ZREM"), 0);
+    assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
 }
 
 /// `RedisPool::{ping,health_check}`：未建连时探活与健康检查都必须报错。

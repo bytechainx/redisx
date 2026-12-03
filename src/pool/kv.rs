@@ -51,6 +51,36 @@ pub(crate) async fn del(mut conn: RedisBackend, key: &str) -> RedisResult<bool> 
     Ok(removed > 0)
 }
 
+/// `MGET`；返回与 `keys` 等长对齐的 `Vec<Option<Vec<u8>>>`，缺失位为 `None`。
+///
+/// 显式走 `MGET` 命令而非 `GET` 的多 key 分支：单 key 时 `GET` 语义与返回形状不同。
+pub(crate) async fn mget(
+    mut conn: RedisBackend,
+    keys: &[String],
+) -> RedisResult<Vec<Option<Vec<u8>>>> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    map_redis_result(conn.mget(keys).await)
+}
+
+/// `MSET`（无 TTL）。
+pub(crate) async fn mset(mut conn: RedisBackend, items: &[(String, Vec<u8>)]) -> RedisResult<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let _: () = map_redis_result(conn.mset(items).await)?;
+    Ok(())
+}
+
+/// `DEL` 多 key；返回实际删除的 key 数。
+pub(crate) async fn del_many(mut conn: RedisBackend, keys: &[String]) -> RedisResult<i64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    map_redis_result(conn.del(keys).await)
+}
+
 /// `EXISTS`。
 pub(crate) async fn exists(mut conn: RedisBackend, key: &str) -> RedisResult<bool> {
     let found: i64 = map_redis_result(conn.exists(key).await)?;

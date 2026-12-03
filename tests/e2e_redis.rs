@@ -55,6 +55,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("variant", "RedisMode::Standalone"),
     ("type", "RedisOperation"),
     ("variant", "RedisOperation::Delete"),
+    ("variant", "RedisOperation::DeleteMany"),
     ("variant", "RedisOperation::Exists"),
     ("variant", "RedisOperation::Expire"),
     ("variant", "RedisOperation::Get"),
@@ -74,28 +75,41 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("variant", "RedisRetrySafety::ReadOnly"),
     ("type", "TxCmd"),
     ("variant", "TxCmd::Del"),
+    ("variant", "TxCmd::Get"),
     ("variant", "TxCmd::Incr"),
     ("variant", "TxCmd::Set"),
     ("fn", "TxCmd::command_name"),
     ("fn", "TxCmd::del"),
+    ("fn", "TxCmd::get"),
     ("fn", "TxCmd::incr"),
     ("fn", "TxCmd::key"),
     ("fn", "TxCmd::set"),
     ("type", "RedisClient"),
     ("fn", "RedisClient::blpop"),
+    ("fn", "RedisClient::del_many"),
     ("fn", "RedisClient::hdel"),
     ("fn", "RedisClient::hget"),
+    ("fn", "RedisClient::hget_multi"),
     ("fn", "RedisClient::hgetall"),
     ("fn", "RedisClient::hset"),
+    ("fn", "RedisClient::hset_multi"),
     ("fn", "RedisClient::lpop"),
     ("fn", "RedisClient::lpush"),
+    ("fn", "RedisClient::lpush_multi"),
     ("fn", "RedisClient::lrange"),
     ("fn", "RedisClient::rpush"),
+    ("fn", "RedisClient::rpush_multi"),
     ("fn", "RedisClient::sadd"),
+    ("fn", "RedisClient::sadd_multi"),
     ("fn", "RedisClient::sismember"),
+    ("fn", "RedisClient::smismember"),
     ("fn", "RedisClient::srem"),
+    ("fn", "RedisClient::srem_multi"),
     ("fn", "RedisClient::zadd"),
+    ("fn", "RedisClient::zadd_multi"),
+    ("fn", "RedisClient::zmscore"),
     ("fn", "RedisClient::zrem"),
+    ("fn", "RedisClient::zrem_multi"),
     ("fn", "RedisClient::zscore"),
     ("fn", "RedisClient::config"),
     ("fn", "RedisClient::connect"),
@@ -131,6 +145,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisClient::script_load_and_eval"),
     ("fn", "RedisClient::multi_exec"),
     ("fn", "RedisClient::multi_set"),
+    ("fn", "RedisClient::pipe_exec"),
     ("fn", "RedisClient::xack"),
     ("fn", "RedisClient::xadd"),
     ("fn", "RedisClient::xadd_with_id"),
@@ -214,6 +229,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisPool::command_timeout"),
     ("fn", "RedisPool::config"),
     ("fn", "RedisPool::del"),
+    ("fn", "RedisPool::del_many"),
     ("fn", "RedisPool::endpoint"),
     ("fn", "RedisPool::exists"),
     ("fn", "RedisPool::expire"),
@@ -223,7 +239,10 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisPool::is_closed"),
     ("fn", "RedisPool::liveness"),
     ("fn", "RedisPool::metrics_snapshot"),
+    ("fn", "RedisPool::mget"),
+    ("fn", "RedisPool::mset"),
     ("fn", "RedisPool::ping"),
+    ("fn", "RedisPool::pipe_exec"),
     ("fn", "RedisPool::readiness"),
     ("fn", "RedisPool::reconnect_max_delay"),
     ("fn", "RedisPool::set"),
@@ -239,12 +258,16 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("type", "RedisPoolPermit"),
     ("fn", "RedisPoolPermit::command_timeout"),
     ("fn", "RedisPoolPermit::del"),
+    ("fn", "RedisPoolPermit::del_many"),
     ("fn", "RedisPoolPermit::endpoint"),
     ("fn", "RedisPoolPermit::exists"),
     ("fn", "RedisPoolPermit::expire"),
     ("fn", "RedisPoolPermit::get"),
     ("fn", "RedisPoolPermit::incr"),
+    ("fn", "RedisPoolPermit::mget"),
+    ("fn", "RedisPoolPermit::mset"),
     ("fn", "RedisPoolPermit::ping"),
+    ("fn", "RedisPoolPermit::pipe_exec"),
     ("fn", "RedisPoolPermit::set"),
     ("fn", "RedisPoolPermit::set_ex"),
     ("fn", "RedisPoolPermit::ttl"),
@@ -419,6 +442,7 @@ fn phase_value_types() {
         (RedisOperation::Get, "RedisOperation::Get"),
         (RedisOperation::Set, "RedisOperation::Set"),
         (RedisOperation::Delete, "RedisOperation::Delete"),
+        (RedisOperation::DeleteMany, "RedisOperation::DeleteMany"),
         (RedisOperation::Exists, "RedisOperation::Exists"),
         (RedisOperation::Expire, "RedisOperation::Expire"),
         (RedisOperation::Ttl, "RedisOperation::Ttl"),
@@ -452,6 +476,11 @@ fn phase_value_types() {
     hit("fn", "TxCmd::incr");
     hit("variant", "TxCmd::Incr");
     assert_eq!(incr.command_name(), "INCR");
+    let get = TxCmd::get("k");
+    hit("fn", "TxCmd::get");
+    hit("variant", "TxCmd::Get");
+    assert_eq!(get.command_name(), "GET");
+    assert_eq!(get.key(), "k");
 
     hit("type", "StreamEntry");
     let entry = StreamEntry {
@@ -1071,6 +1100,183 @@ async fn e2e_live_full_journey() {
     hit("fn", "RedisClient::zscore");
     assert_eq!(client.zrem(&zset, b"m").await.expect("zrem"), 1);
     hit("fn", "RedisClient::zrem");
+
+    // ── 批量读写：KV 多键、结构批量命令、非原子 PIPELINE ──
+    let bk1 = format!("{prefix}:bk1");
+    let bk2 = format!("{prefix}:bk2");
+    client
+        .mset(&[(&bk1, b"b1".as_slice()), (&bk2, b"b2".as_slice())])
+        .await
+        .expect("client mset 批量");
+    assert_eq!(
+        client
+            .mget(&[&bk1, &bk2, &gone])
+            .await
+            .expect("client mget 批量"),
+        vec![Some(b"b1".to_vec()), Some(b"b2".to_vec()), None]
+    );
+    hit("fn", "RedisClient::mget");
+    assert_eq!(
+        client
+            .del_many(&[&bk1, &bk2, &gone])
+            .await
+            .expect("client del_many"),
+        2,
+        "DEL 多键只应计存在的 key"
+    );
+    hit("fn", "RedisClient::del_many");
+    assert!(client.mget(&[&bk1]).await.expect("mget after del")[0].is_none());
+
+    // Hash 批量。
+    assert_eq!(
+        client
+            .hset_multi(&hash, &[("f1", b"v1"), ("f2", b"v2")])
+            .await
+            .expect("hset_multi"),
+        2
+    );
+    hit("fn", "RedisClient::hset_multi");
+    assert_eq!(
+        client
+            .hget_multi(&hash, &["f1", "f2", "missing"])
+            .await
+            .expect("hget_multi"),
+        vec![Some(b"v1".to_vec()), Some(b"v2".to_vec()), None]
+    );
+    hit("fn", "RedisClient::hget_multi");
+
+    // List 批量。
+    assert_eq!(
+        client
+            .lpush_multi(&list, &[b"l1".to_vec(), b"l2".to_vec()])
+            .await
+            .expect("lpush_multi"),
+        2
+    );
+    hit("fn", "RedisClient::lpush_multi");
+    assert_eq!(
+        client
+            .rpush_multi(&list, &[b"r1".to_vec()])
+            .await
+            .expect("rpush_multi"),
+        3
+    );
+    hit("fn", "RedisClient::rpush_multi");
+
+    // Set 批量。
+    assert_eq!(
+        client
+            .sadd_multi(&setk, &[b"a".to_vec(), b"b".to_vec()])
+            .await
+            .expect("sadd_multi"),
+        2
+    );
+    hit("fn", "RedisClient::sadd_multi");
+    assert_eq!(
+        client
+            .smismember(&setk, &[b"a".to_vec(), b"b".to_vec(), b"c".to_vec()])
+            .await
+            .expect("smismember"),
+        vec![true, true, false]
+    );
+    hit("fn", "RedisClient::smismember");
+    assert_eq!(
+        client
+            .srem_multi(&setk, &[b"a".to_vec(), b"b".to_vec()])
+            .await
+            .expect("srem_multi"),
+        2
+    );
+    hit("fn", "RedisClient::srem_multi");
+
+    // ZSet 批量（入参为 (member, score)）。
+    assert_eq!(
+        client
+            .zadd_multi(&zset, &[(b"z1".to_vec(), 1.0), (b"z2".to_vec(), 2.0)])
+            .await
+            .expect("zadd_multi"),
+        2
+    );
+    hit("fn", "RedisClient::zadd_multi");
+    assert_eq!(
+        client
+            .zmscore(&zset, &[b"z1".to_vec(), b"z2".to_vec(), b"z3".to_vec()])
+            .await
+            .expect("zmscore"),
+        vec![Some(1.0), Some(2.0), None]
+    );
+    hit("fn", "RedisClient::zmscore");
+    assert_eq!(
+        client
+            .zrem_multi(&zset, &[b"z1".to_vec(), b"z2".to_vec()])
+            .await
+            .expect("zrem_multi"),
+        2
+    );
+    hit("fn", "RedisClient::zrem_multi");
+
+    // client / pool / permit 的非原子 PIPELINE 与池级批量。
+    client
+        .pipe_exec(&[TxCmd::set(&pipe_a, b"pa".to_vec()), TxCmd::get(&pipe_a)])
+        .await
+        .expect("client pipe_exec");
+    hit("fn", "RedisClient::pipe_exec");
+    assert_eq!(
+        client
+            .get(&pipe_a)
+            .await
+            .expect("pipe_exec 后 get")
+            .as_deref(),
+        Some(b"pa".as_slice())
+    );
+
+    pool.mset(&[(&pipe_b, b"pb".as_slice())])
+        .await
+        .expect("pool mset");
+    hit("fn", "RedisPool::mset");
+    assert_eq!(
+        pool.mget(&[&pipe_a, &pipe_b]).await.expect("pool mget"),
+        vec![Some(b"pa".to_vec()), Some(b"pb".to_vec())]
+    );
+    hit("fn", "RedisPool::mget");
+    assert_eq!(
+        pool.del_many(&[&pipe_a, &pipe_b, &gone])
+            .await
+            .expect("pool del_many"),
+        2
+    );
+    hit("fn", "RedisPool::del_many");
+    let pipe_vals = pool
+        .pipe_exec(&[TxCmd::set(&txk, b"pv".to_vec()), TxCmd::get(&txk)])
+        .await
+        .expect("pool pipe_exec");
+    hit("fn", "RedisPool::pipe_exec");
+    assert_eq!(pipe_vals.len(), 2);
+
+    let permit2 = pool.acquire().await.expect("re-acquire permit");
+    permit2
+        .mset(&[(&incrk, b"9".as_slice())])
+        .await
+        .expect("permit mset");
+    hit("fn", "RedisPoolPermit::mset");
+    assert_eq!(
+        permit2.mget(&[&incrk]).await.expect("permit mget")[0],
+        Some(b"9".to_vec())
+    );
+    hit("fn", "RedisPoolPermit::mget");
+    assert_eq!(
+        permit2.del_many(&[&incrk]).await.expect("permit del_many"),
+        1
+    );
+    hit("fn", "RedisPoolPermit::del_many");
+    let pvals = permit2
+        .pipe_exec(&[TxCmd::set(&incrk, b"10".to_vec()), TxCmd::incr(&incrk)])
+        .await
+        .expect("permit pipe_exec");
+    hit("fn", "RedisPoolPermit::pipe_exec");
+    assert_eq!(pvals.len(), 2);
+    permit2.del(&incrk).await.expect("permit cleanup incrk");
+    drop(permit2);
 
     let sid = client
         .xadd(&stream, &[("f", b"1".as_slice())])

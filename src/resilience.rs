@@ -48,6 +48,8 @@ pub enum RedisOperation {
     Set,
     /// `DEL`。
     Delete,
+    /// `DEL` 多 key。
+    DeleteMany,
     /// `EXISTS`。
     Exists,
     /// `PEXPIRE`。
@@ -72,7 +74,7 @@ impl RedisOperation {
             Self::Get | Self::Exists | Self::Ttl | Self::Mget => RedisRetrySafety::ReadOnly,
             // MSET 与 SET 同为固定值写入：结果未知（超时/断连）时重试可能覆盖
             // 并发写入者的中间值，统一保守分类为 AmbiguousWrite（矩阵内一致）
-            Self::Set | Self::Delete | Self::Expire | Self::Mset => {
+            Self::Set | Self::Delete | Self::DeleteMany | Self::Expire | Self::Mset => {
                 RedisRetrySafety::AmbiguousWrite
             }
             Self::Incr | Self::Publish => RedisRetrySafety::NeverAutomatic,
@@ -83,7 +85,7 @@ impl RedisOperation {
     #[must_use]
     pub const fn atomicity(self) -> RedisAtomicity {
         match self {
-            Self::Mget | Self::Mset => RedisAtomicity::MultiKeySingleSlot,
+            Self::Mget | Self::Mset | Self::DeleteMany => RedisAtomicity::MultiKeySingleSlot,
             Self::Publish => RedisAtomicity::None,
             Self::Get
             | Self::Set
@@ -505,6 +507,7 @@ mod tests {
         for op in [
             RedisOperation::Set,
             RedisOperation::Delete,
+            RedisOperation::DeleteMany,
             RedisOperation::Expire,
             RedisOperation::Mset,
             RedisOperation::Incr,
@@ -512,6 +515,11 @@ mod tests {
         ] {
             assert!(!op.allows_automatic_retry(), "op={op:?} 不得自动重试");
         }
+        assert_eq!(
+            RedisOperation::DeleteMany.retry_safety(),
+            RedisRetrySafety::AmbiguousWrite,
+            "DEL 多 key 与 DEL 同为结果未知写，分类必须一致"
+        );
         assert_eq!(
             RedisOperation::Set.retry_safety(),
             RedisRetrySafety::AmbiguousWrite
@@ -542,6 +550,10 @@ mod tests {
         );
         assert_eq!(
             RedisOperation::Mget.atomicity(),
+            RedisAtomicity::MultiKeySingleSlot
+        );
+        assert_eq!(
+            RedisOperation::DeleteMany.atomicity(),
             RedisAtomicity::MultiKeySingleSlot
         );
         assert_eq!(RedisOperation::Publish.atomicity(), RedisAtomicity::None);

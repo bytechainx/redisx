@@ -26,7 +26,8 @@
 //! - `RedisPoolPermit`：`endpoint` / `command_timeout` 与全部 permit 级命令；
 //! - `RedisClient`：四个构造入口、`with_retry` / `with_call_deadline` 系观察器、
 //!   KV（含 `get_bytes` / `set_bytes` / `mget` / `mset`）、Hash / List / Set / ZSet、
-//!   Streams（含 `xack` 经消费组）、事务（`multi_exec` / `multi_set`）、
+//!   Streams（含 `xack` 经消费组）、事务（`multi_exec` / `multi_set` / `pipe_exec`）、
+//!   批量读写（`del_many`、结构批量、pool/permit 批量）、
 //!   Lua（`eval_script` / `script_load_and_eval` / `eval_sha`）、`pipeline_set`、分布式锁；
 //! - `RedisPubSub` / `RedisPubSubMessage`（feature `pubsub`，默认开启）；
 //! - 纯项（`RetryConfig` 计算函数、`RedisOperation` 分类矩阵、`RedisError::label` /
@@ -1421,6 +1422,245 @@ async fn live_retry_policy_and_call_deadline() {
             .close(Duration::from_secs(5))
             .await
             .expect("close 应成功");
+    })
+    .await
+    .expect("live 用例不得超时");
+}
+
+/// 批量读写：pool/permit/client 的 mget/mset/del_many、11 个结构批量、
+/// 三层 `pipe_exec`（含 `TxCmd::get`）与空入参短路。
+#[tokio::test]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+async fn live_batch_io_permit_pool_and_pipe() {
+    tokio::time::timeout(LIVE_TIMEOUT, async {
+        let pool = RedisPool::connect_from_env().await.unwrap_or_else(|error| {
+            panic!("建池失败，请确认 FOUNDATIONX_REDISX_ADDR / USERNAME / PASSWORD / DB 与 live 服务可达: {error}")
+        });
+        let client = pool.client();
+
+        let k1 = live_key("batch:1");
+        let k2 = live_key("batch:2");
+        let k3 = live_key("batch:3");
+        let hash = live_key("batch-hash");
+        let list = live_key("batch-list");
+        let set = live_key("batch-set");
+        let zset = live_key("batch-zset");
+        let keys = [
+            k1.clone(),
+            k2.clone(),
+            k3.clone(),
+            hash.clone(),
+            list.clone(),
+            set.clone(),
+            zset.clone(),
+        ];
+
+        let outcome = AssertUnwindSafe(async {
+            // ── client.del_many ──
+            client
+                .mset(&[(&k1, b"v1".as_slice()), (&k2, b"v2".as_slice())])
+                .await
+                .expect("MSET 应成功");
+            let values = client
+                .mget(&[&k1, &k3, &k2])
+                .await
+                .expect("MGET 应成功");
+            assert_eq!(values[0].as_deref(), Some(b"v1".as_slice()));
+            assert_eq!(values[1], None);
+            assert_eq!(values[2].as_deref(), Some(b"v2".as_slice()));
+            assert_eq!(
+                client
+                    .del_many(&[&k1, &k3])
+                    .await
+                    .expect("DEL 多 key 应成功"),
+                1,
+                "k3 不存在，只应删掉 k1"
+            );
+            assert!(client.get(&k1).await.expect("GET 应成功").is_none());
+            assert!(client.exists(&k2).await.expect("EXISTS 应成功"));
+
+            // ── pool 级 mget/mset/del_many ──
+            pool.mset(&[(&k1, b"p1".as_slice()), (&k2, b"p2".as_slice())])
+                .await
+                .expect("池级 MSET 应成功");
+            let pool_values = pool.mget(&[&k1, &k2]).await.expect("池级 MGET 应成功");
+            assert_eq!(pool_values[0].as_deref(), Some(b"p1".as_slice()));
+            assert_eq!(pool_values[1].as_deref(), Some(b"p2".as_slice()));
+            assert_eq!(
+                pool.del_many(&[&k1, &k2]).await.expect("池级 DEL 多 key 应成功"),
+                2
+            );
+
+            // ── permit 级 mget/mset/del_many/pipe_exec ──
+            {
+                let permit = pool.acquire().await.expect("acquire 应成功");
+                permit
+                    .mset(&[(&k1, b"pm1".as_slice()), (&k2, b"pm2".as_slice())])
+                    .await
+                    .expect("permit MSET 应成功");
+                let permit_values = permit
+                    .mget(&[&k1, &k2])
+                    .await
+                    .expect("permit MGET 应成功");
+                assert_eq!(permit_values[0].as_deref(), Some(b"pm1".as_slice()));
+                assert_eq!(permit_values[1].as_deref(), Some(b"pm2".as_slice()));
+                assert_eq!(
+                    permit
+                        .del_many(&[&k1, &k2])
+                        .await
+                        .expect("permit DEL 多 key 应成功"),
+                    2
+                );
+
+                // permit 非原子 PIPELINE：SET + GET + INCR 混合（INCR 要求整数值）。
+                let results = permit
+                    .pipe_exec(&[
+                        TxCmd::set(k3.clone(), b"0".to_vec()),
+                        TxCmd::get(k3.clone()),
+                        TxCmd::incr(k3.clone()),
+                    ])
+                    .await
+                    .expect("permit PIPELINE 应成功");
+                assert_eq!(results.len(), 3);
+                assert_eq!(
+                    client.get(&k3).await.expect("GET 应成功"),
+                    Some(b"1".to_vec())
+                );
+                // 空入参短路。
+                assert!(permit.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
+                assert!(permit.mget(&[]).await.expect("空 MGET").is_empty());
+                permit.mset(&[]).await.expect("空 MSET");
+                assert_eq!(permit.del_many(&[]).await.expect("空 DEL 多 key"), 0);
+            }
+
+            // ── client / pool 级 pipe_exec（含 TxCmd::get）──
+            client
+                .set(&k1, b"before".to_vec())
+                .await
+                .expect("SET 应成功");
+            let piped = client
+                .pipe_exec(&[TxCmd::get(k1.clone()), TxCmd::set(k2.clone(), b"after".to_vec())])
+                .await
+                .expect("client PIPELINE 应成功");
+            assert_eq!(piped.len(), 2);
+            match &piped[0] {
+                redis::Value::BulkString(bytes) => assert_eq!(bytes, b"before"),
+                other => panic!("PIPELINE GET 应返回 BulkString: {other:?}"),
+            }
+            assert_eq!(
+                client.get(&k2).await.expect("GET 应成功"),
+                Some(b"after".to_vec())
+            );
+            assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
+            let pool_piped = pool
+                .pipe_exec(&[TxCmd::get(k1.clone()), TxCmd::del(k2.clone())])
+                .await
+                .expect("pool PIPELINE 应成功");
+            assert_eq!(pool_piped.len(), 2);
+
+            // ── Hash 批量 ──
+            assert_eq!(
+                client
+                    .hset_multi(&hash, &[("f1", b"v1".as_slice()), ("f2", b"v2".as_slice())])
+                    .await
+                    .expect("HSET 多字段应成功"),
+                2
+            );
+            let hvals = client
+                .hget_multi(&hash, &["f1", "missing", "f2"])
+                .await
+                .expect("HMGET 应成功");
+            assert_eq!(hvals[0].as_deref(), Some(b"v1".as_slice()));
+            assert_eq!(hvals[1], None);
+            assert_eq!(hvals[2].as_deref(), Some(b"v2".as_slice()));
+            assert_eq!(client.hget_multi(&hash, &[]).await.expect("空 HMGET").len(), 0);
+
+            // ── List 批量 ──
+            assert_eq!(
+                client
+                    .lpush_multi(&list, &[b"a".to_vec(), b"b".to_vec()])
+                    .await
+                    .expect("LPUSH 多值应成功"),
+                2
+            );
+            assert_eq!(
+                client
+                    .rpush_multi(&list, &[b"c".to_vec(), b"d".to_vec()])
+                    .await
+                    .expect("RPUSH 多值应成功"),
+                4
+            );
+            let range = client.lrange(&list, 0, -1).await.expect("LRANGE 应成功");
+            assert_eq!(range.len(), 4);
+
+            // ── Set 批量 ──
+            assert_eq!(
+                client
+                    .sadd_multi(&set, &[b"m1".to_vec(), b"m2".to_vec(), b"m3".to_vec()])
+                    .await
+                    .expect("SADD 多成员应成功"),
+                3
+            );
+            let flags = client
+                .smismember(&set, &[b"m1".to_vec(), b"nope".to_vec(), b"m3".to_vec()])
+                .await
+                .expect("SMISMEMBER 应成功");
+            assert_eq!(flags, vec![true, false, true]);
+            assert_eq!(
+                client
+                    .srem_multi(&set, &[b"m1".to_vec(), b"m2".to_vec()])
+                    .await
+                    .expect("SREM 多成员应成功"),
+                2
+            );
+            assert!(client
+                .sismember(&set, b"m3")
+                .await
+                .expect("SISMEMBER 应成功"));
+
+            // ── ZSet 批量 ──
+            assert_eq!(
+                client
+                    .zadd_multi(&zset, &[(b"za".to_vec(), 1.0), (b"zb".to_vec(), 2.0)])
+                    .await
+                    .expect("ZADD 多成员应成功"),
+                2
+            );
+            let scores = client
+                .zmscore(&zset, &[b"za".to_vec(), b"missing".to_vec(), b"zb".to_vec()])
+                .await
+                .expect("ZMSCORE 应成功");
+            assert_eq!(scores[0], Some(1.0));
+            assert_eq!(scores[1], None);
+            assert_eq!(scores[2], Some(2.0));
+            assert_eq!(
+                client
+                    .zrem_multi(&zset, &[b"za".to_vec(), b"zb".to_vec()])
+                    .await
+                    .expect("ZREM 多成员应成功"),
+                2
+            );
+
+            // 空入参短路（结构批量）。
+            assert_eq!(client.hset_multi(&hash, &[]).await.expect("空 HSET"), 0);
+            assert_eq!(client.lpush_multi(&list, &[]).await.expect("空 LPUSH"), 0);
+            assert_eq!(client.sadd_multi(&set, &[]).await.expect("空 SADD"), 0);
+            assert_eq!(client.zadd_multi(&zset, &[]).await.expect("空 ZADD"), 0);
+
+            Ok::<(), RedisError>(())
+        })
+        .catch_unwind()
+        .await;
+
+        cleanup_keys(&client, &keys).await;
+        outcome
+            .expect("用例主体不得 panic")
+            .expect("批量读写往返应成功");
+
+        pool.close(Duration::from_secs(5))
+            .await
+            .expect("close 应成功");
+        assert!(pool.is_closed());
     })
     .await
     .expect("live 用例不得超时");

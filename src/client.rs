@@ -7,11 +7,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use redis::AsyncCommands;
-
 use crate::config::RedisConfig;
 use crate::error::RedisResult;
-use crate::error_map::map_redis_result;
 use crate::pool::{kv, RedisBackend, RedisHealth, RedisPool};
 use crate::resilience::{with_retry, RedisOperation, RedisRetrySafety, RetryConfig};
 
@@ -243,6 +240,30 @@ impl RedisClient {
         .await
     }
 
+    /// `DEL` 多 key；返回实际删除的 key 数（与 Redis `DEL` 原生返回一致）。
+    ///
+    /// 重试安全分类经 [`RedisOperation::DeleteMany`] 矩阵单一来源（`AmbiguousWrite`，
+    /// 与 [`RedisClient::del`] 一致）：写入结果未知时**不自动重试**；Cluster 下多 key
+    /// 须落在同一 hash slot（`MultiKeySingleSlot`），不做跨 slot 自动拆分。
+    /// 空入参返回 `Ok(0)`，不触碰连接。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或超时时返回错误。
+    pub async fn del_many(&self, keys: &[&str]) -> RedisResult<i64> {
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        let this = self.clone();
+        let owned: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+        self.route(RedisOperation::DeleteMany, "redis.del_many", move || {
+            let this = this.clone();
+            let owned = owned.clone();
+            async move { this.del_many_once(owned).await }
+        })
+        .await
+    }
+
     /// `EXISTS`。
     ///
     /// # Errors
@@ -321,10 +342,7 @@ impl RedisClient {
         self.route(RedisOperation::Mget, "redis.mget", move || {
             let this = this.clone();
             let owned = owned.clone();
-            async move {
-                let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-                this.mget_once(&refs).await
-            }
+            async move { this.mget_once(owned).await }
         })
         .await
     }
@@ -349,13 +367,7 @@ impl RedisClient {
         self.route(RedisOperation::Mset, "redis.mset", move || {
             let this = this.clone();
             let owned = owned.clone();
-            async move {
-                let refs: Vec<(&str, &[u8])> = owned
-                    .iter()
-                    .map(|(k, v)| (k.as_str(), v.as_slice()))
-                    .collect();
-                this.mset_once(&refs).await
-            }
+            async move { this.mset_once(owned).await }
         })
         .await
     }
@@ -450,31 +462,19 @@ impl RedisClient {
             .await
     }
 
-    async fn mget_once(&self, keys: &[&str]) -> RedisResult<Vec<Option<Vec<u8>>>> {
-        if keys.is_empty() {
-            return Ok(Vec::new());
-        }
-        let owned: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
-        self.with_pool_conn(move |mut conn| async move {
-            let values: Vec<Option<Vec<u8>>> = map_redis_result(conn.get(owned).await)?;
-            Ok(values)
-        })
-        .await
+    async fn del_many_once(&self, keys: Vec<String>) -> RedisResult<i64> {
+        self.with_pool_conn(move |conn| async move { kv::del_many(conn, &keys).await })
+            .await
     }
 
-    async fn mset_once(&self, items: &[(&str, &[u8])]) -> RedisResult<()> {
-        if items.is_empty() {
-            return Ok(());
-        }
-        let owned: Vec<(String, Vec<u8>)> = items
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_vec()))
-            .collect();
-        self.with_pool_conn(move |mut conn| async move {
-            let _: () = map_redis_result(conn.mset(&owned).await)?;
-            Ok(())
-        })
-        .await
+    async fn mget_once(&self, keys: Vec<String>) -> RedisResult<Vec<Option<Vec<u8>>>> {
+        self.with_pool_conn(move |conn| async move { kv::mget(conn, &keys).await })
+            .await
+    }
+
+    async fn mset_once(&self, items: Vec<(String, Vec<u8>)>) -> RedisResult<()> {
+        self.with_pool_conn(move |conn| async move { kv::mset(conn, &items).await })
+            .await
     }
 }
 
@@ -537,6 +537,7 @@ mod tests {
             .set_ex("k", b"v".to_vec(), Duration::from_secs(1))
             .await;
         let _ = client.del("k").await;
+        let _ = client.del_many(&["a", "b"]).await;
         let _ = client.exists("k").await;
         let _ = client.incr("k", 1).await;
         let _ = client.expire("k", Duration::from_secs(2)).await;
@@ -588,6 +589,7 @@ mod tests {
         let client = probe(calls.clone());
         assert!(client.mget(&[]).await.expect("空 MGET").is_empty());
         client.mset(&[]).await.expect("空 MSET");
+        assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
