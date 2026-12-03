@@ -246,7 +246,12 @@ pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>>;
 - 不做 `WATCH`/乐观锁、Lua 批量封装扩展。
 - 不做 Cluster 跨 slot 自动拆分 / hashtag 推断。
 - 不做 Streams `xadd_multi`、`XPENDING` 批量等 streams 增量。
+- 不做 `exists` 批量变体：Redis `EXISTS key [key ...]` 只返回聚合计数，无逐 key
+  结果，与 `mget`/`smismember` 逐位语义不同；逐 key 存在性用 `pipe_exec` +
+  `TxCmd::get` 替代。
 - 不改 pubsub、lock、config 解析面。
+- Cluster 下非原子 pipeline 可能按 slot 拆分路由、跨 slot 顺序不保证
+  （与 `multi_exec` 的 Cluster 边界同级），由调用方 hash tag 兜底。
 
 ## 10. 裁定记录（2026-12-04，Agent 裁定，待人审复核）
 
