@@ -19,6 +19,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::config::{RedisConfig, RedisMode};
 use crate::error::{RedisError, RedisResult};
 use crate::error_map::map_redis_result;
+use crate::transaction::TxCmd;
 
 #[cfg(feature = "pubsub")]
 use crate::pubsub::RedisPubSub;
@@ -247,6 +248,42 @@ impl RedisPool {
     /// key 不存在时返回 [`RedisError::Missing`]；其余同 [`RedisPool::get`]。
     pub async fn ttl(&self, key: &str) -> RedisResult<Option<Duration>> {
         self.acquire().await?.ttl(key).await
+    }
+
+    /// `MGET`；转发 [`RedisPoolPermit::mget`]，返回与 `keys` 等长对齐的结果。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`RedisPool::get`]。
+    pub async fn mget(&self, keys: &[&str]) -> RedisResult<Vec<Option<Vec<u8>>>> {
+        self.acquire().await?.mget(keys).await
+    }
+
+    /// `MSET`（无 TTL）；转发 [`RedisPoolPermit::mset`]。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`RedisPool::get`]。
+    pub async fn mset(&self, items: &[(&str, &[u8])]) -> RedisResult<()> {
+        self.acquire().await?.mset(items).await
+    }
+
+    /// `DEL` 多 key；转发 [`RedisPoolPermit::del_many`]，返回实际删除的 key 数。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`RedisPool::get`]。
+    pub async fn del_many(&self, keys: &[&str]) -> RedisResult<i64> {
+        self.acquire().await?.del_many(keys).await
+    }
+
+    /// 非原子 `PIPELINE`；转发 [`RedisPoolPermit::pipe_exec`]。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`RedisPool::get`]。
+    pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>> {
+        self.acquire().await?.pipe_exec(cmds).await
     }
 
     /// 当前统计。

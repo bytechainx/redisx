@@ -270,6 +270,10 @@ fn retry_safety_and_atomicity_contracts() {
         RedisOperation::Mset.atomicity(),
         RedisAtomicity::MultiKeySingleSlot
     );
+    assert_eq!(
+        RedisOperation::DeleteMany.atomicity(),
+        RedisAtomicity::MultiKeySingleSlot
+    );
     // MSET 与 SET 同为固定值写入：分类统一为 AmbiguousWrite（不自动重试）；
     // atomicity 仍为 MultiKeySingleSlot，故不并入下方 SingleCommand 列表
     assert_eq!(
@@ -291,6 +295,16 @@ fn retry_safety_and_atomicity_contracts() {
         assert!(!operation.allows_automatic_retry(), "op={operation:?}");
         assert_eq!(operation.atomicity(), RedisAtomicity::SingleCommand);
     }
+    // DEL 多键：同为 AmbiguousWrite，但原子性是多 key 单槽位而非单命令。
+    assert_eq!(
+        RedisOperation::DeleteMany.retry_safety(),
+        RedisRetrySafety::AmbiguousWrite
+    );
+    assert!(!RedisOperation::DeleteMany.allows_automatic_retry());
+    assert_eq!(
+        RedisOperation::DeleteMany.atomicity(),
+        RedisAtomicity::MultiKeySingleSlot
+    );
     for operation in [RedisOperation::Incr, RedisOperation::Publish] {
         assert_eq!(
             operation.retry_safety(),
@@ -339,13 +353,23 @@ fn transaction_command_construction() {
     assert_eq!(incr.command_name(), "INCR");
     assert_eq!(incr.key(), "counter");
 
+    let get = TxCmd::get("read-key");
+    assert_eq!(
+        get,
+        TxCmd::Get {
+            key: "read-key".to_owned()
+        }
+    );
+    assert_eq!(get.command_name(), "GET");
+    assert_eq!(get.key(), "read-key");
+
     // 不可变借用后再 clone，说明描述结构是值语义
-    let batch = [set.clone(), del, incr];
+    let batch = [set.clone(), del, incr, get];
     let cloned = batch.to_vec();
     assert_eq!(cloned, batch);
     assert_eq!(
         batch.iter().map(TxCmd::command_name).collect::<Vec<_>>(),
-        ["SET", "DEL", "INCR"]
+        ["SET", "DEL", "INCR", "GET"]
     );
 }
 

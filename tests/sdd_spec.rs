@@ -165,6 +165,7 @@ async fn assert_retry_and_side_effect_safety() {
     for ambiguous in [
         RedisOperation::Set,
         RedisOperation::Delete,
+        RedisOperation::DeleteMany,
         RedisOperation::Expire,
         RedisOperation::Mset,
     ] {

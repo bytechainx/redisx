@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
 use crate::error::{RedisError, RedisResult};
+use crate::error_map::map_redis_result;
+use crate::transaction::TxCmd;
 
 use super::kv;
 use super::{RedisBackend, RedisPoolPermit};
@@ -151,6 +153,91 @@ impl RedisPoolPermit {
     pub async fn ping(&self) -> RedisResult<()> {
         let budget = self.inner.command_timeout;
         self.run_timed(Instant::now(), budget, kv::ping).await
+    }
+
+    /// `MGET`；返回与 `keys` 等长对齐的 `Vec<Option<Vec<u8>>>`，缺失位为 `None`。
+    ///
+    /// 空入参返回空结果，不触碰连接。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或命令超时时返回错误。
+    pub async fn mget(&self, keys: &[&str]) -> RedisResult<Vec<Option<Vec<u8>>>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+        let budget = self.inner.command_timeout;
+        self.run_timed(Instant::now(), budget, move |conn| async move {
+            kv::mget(conn, &keys).await
+        })
+        .await
+    }
+
+    /// `MSET`（无 TTL）。
+    ///
+    /// 空入参直接返回，不触碰连接。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或命令超时时返回错误。
+    pub async fn mset(&self, items: &[(&str, &[u8])]) -> RedisResult<()> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let items: Vec<(String, Vec<u8>)> = items
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_vec()))
+            .collect();
+        let budget = self.inner.command_timeout;
+        self.run_timed(Instant::now(), budget, move |conn| async move {
+            kv::mset(conn, &items).await
+        })
+        .await
+    }
+
+    /// `DEL` 多 key；返回实际删除的 key 数。
+    ///
+    /// 空入参返回 `Ok(0)`，不触碰连接。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或命令超时时返回错误。
+    pub async fn del_many(&self, keys: &[&str]) -> RedisResult<i64> {
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+        let budget = self.inner.command_timeout;
+        self.run_timed(Instant::now(), budget, move |conn| async move {
+            kv::del_many(conn, &keys).await
+        })
+        .await
+    }
+
+    /// 非原子 `PIPELINE`：命令按序发出，不保证中间不被其它客户端插入；
+    /// 返回与 `cmds` 等长对齐的 `Vec<redis::Value>`。
+    ///
+    /// 整条 pipeline 计入一次单命令预算（服务端视角是一段连续请求）。
+    /// 空入参返回 `Ok(vec![])`，不触碰连接；任一命令服务端报错时整体返回 `Err`。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或命令超时时返回错误。
+    pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>> {
+        if cmds.is_empty() {
+            return Ok(Vec::new());
+        }
+        let cmds = cmds.to_vec();
+        let budget = self.inner.command_timeout;
+        self.run_timed(Instant::now(), budget, move |mut conn| async move {
+            let mut pipe = redis::pipe();
+            for command in &cmds {
+                command.append_to_pipe(&mut pipe);
+            }
+            map_redis_result(pipe.query_async(&mut conn).await)
+        })
+        .await
     }
 }
 

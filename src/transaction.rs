@@ -29,6 +29,11 @@ pub enum TxCmd {
         /// 键。
         key: String,
     },
+    /// `GET key`。
+    Get {
+        /// 键。
+        key: String,
+    },
 }
 
 impl TxCmd {
@@ -53,6 +58,12 @@ impl TxCmd {
         Self::Incr { key: key.into() }
     }
 
+    /// 构造 `GET key`。
+    #[must_use]
+    pub fn get(key: impl Into<String>) -> Self {
+        Self::Get { key: key.into() }
+    }
+
     /// 该命令对应的 Redis 命令名。
     #[must_use]
     pub const fn command_name(&self) -> &'static str {
@@ -60,6 +71,7 @@ impl TxCmd {
             Self::Set { .. } => "SET",
             Self::Del { .. } => "DEL",
             Self::Incr { .. } => "INCR",
+            Self::Get { .. } => "GET",
         }
     }
 
@@ -67,7 +79,27 @@ impl TxCmd {
     #[must_use]
     pub fn key(&self) -> &str {
         match self {
-            Self::Set { key, .. } | Self::Del { key } | Self::Incr { key } => key,
+            Self::Set { key, .. } | Self::Del { key } | Self::Incr { key } | Self::Get { key } => {
+                key
+            }
+        }
+    }
+
+    /// 把该命令按序追加到 pipeline（`MULTI/EXEC` 与非原子 `PIPELINE` 共用）。
+    pub(crate) fn append_to_pipe(&self, pipe: &mut redis::Pipeline) {
+        match self {
+            Self::Set { key, value } => {
+                pipe.cmd("SET").arg(key).arg(value.as_slice());
+            }
+            Self::Del { key } => {
+                pipe.cmd("DEL").arg(key);
+            }
+            Self::Incr { key } => {
+                pipe.cmd("INCR").arg(key);
+            }
+            Self::Get { key } => {
+                pipe.cmd("GET").arg(key);
+            }
         }
     }
 }
@@ -88,17 +120,33 @@ impl RedisClient {
             let mut pipe = redis::pipe();
             pipe.atomic();
             for command in &cmds {
-                match command {
-                    TxCmd::Set { key, value } => {
-                        pipe.cmd("SET").arg(key).arg(value.as_slice());
-                    }
-                    TxCmd::Del { key } => {
-                        pipe.cmd("DEL").arg(key);
-                    }
-                    TxCmd::Incr { key } => {
-                        pipe.cmd("INCR").arg(key);
-                    }
-                }
+                command.append_to_pipe(&mut pipe);
+            }
+            map_redis_result(pipe.query_async(&mut conn).await)
+        })
+        .await
+    }
+
+    /// 非原子 `PIPELINE`：命令按序发出，不保证中间不被其它客户端插入；
+    /// 返回与 `cmds` 等长对齐的 `Vec<redis::Value>`。
+    ///
+    /// 与 [`RedisClient::multi_exec`] 的差异：不加 `.atomic()`，服务端不包裹
+    /// `MULTI`/`EXEC`，因此命令之间允许其它客户端插入，整体也**不保证原子性**。
+    /// 任一命令服务端报错时整体返回 `Err`（逐条错误容忍不在本 API 范围）。
+    /// 空入参返回 `Ok(vec![])`，不触碰连接。
+    ///
+    /// # Errors
+    ///
+    /// 连接/协议失败或超时时返回错误。
+    pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>> {
+        if cmds.is_empty() {
+            return Ok(Vec::new());
+        }
+        let cmds = cmds.to_vec();
+        self.with_pool_conn(move |mut conn| async move {
+            let mut pipe = redis::pipe();
+            for command in &cmds {
+                command.append_to_pipe(&mut pipe);
             }
             map_redis_result(pipe.query_async(&mut conn).await)
         })
@@ -150,6 +198,16 @@ mod tests {
         assert_eq!(incr.command_name(), "INCR");
         assert_eq!(incr.key(), "counter");
 
+        let get = TxCmd::get("k");
+        assert_eq!(get.command_name(), "GET");
+        assert_eq!(get.key(), "k");
+        assert_eq!(
+            get,
+            TxCmd::Get {
+                key: "k".to_owned()
+            }
+        );
+
         assert_eq!(TxCmd::set("k", b"v".to_vec()).clone(), set);
     }
 
@@ -159,6 +217,10 @@ mod tests {
         let client = RedisPool::test_probe(calls.clone()).client();
         let err = client.multi_exec(&[]).await.expect_err("空事务");
         assert!(matches!(err, RedisError::Config(_)));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // pipe_exec 空入参短路为 Ok(vec![])，不触达 driver。
+        assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
@@ -184,6 +246,12 @@ mod tests {
             .await
             .expect_err("probe");
         assert!(matches!(err, RedisError::Connection(_)));
+
+        let err = client
+            .pipe_exec(&[TxCmd::get("k"), TxCmd::set("s", b"1".to_vec())])
+            .await
+            .expect_err("probe");
+        assert!(matches!(err, RedisError::Connection(_)), "{err}");
 
         let _ = client.multi_set(&[("a", b"1".as_slice())]).await;
         assert!(calls.load(Ordering::SeqCst) >= 3);

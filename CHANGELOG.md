@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### 破坏性变更
 
 - MSRV 由 `1.75` 上调至 `1.88`：依赖链中的 `icu_provider 2.3.1`（经 `idna_adapter`）
@@ -16,6 +18,18 @@
 
 ### 新增
 
+- **批量读写 API（设计稿 `docs/batch-io-design.md` §10 裁定口径）**：
+  - KV 批量：`RedisClient::del_many`（新增 `RedisOperation::DeleteMany`，
+    `AmbiguousWrite` + `MultiKeySingleSlot`）；`RedisPool` / `RedisPoolPermit`
+    新增 `mget` / `mset` / `del_many`（pool 侧 `acquire()` 转发，permit 侧单命令预算）。
+  - 结构批量（仅 `RedisClient`，经 `with_pool_conn`，**不经 `route()`、无自动重试**）：
+    `hget_multi` / `hset_multi`（Hash）、`lpush_multi` / `rpush_multi`（List）、
+    `sadd_multi` / `srem_multi` / `smismember`（Set）、
+    `zadd_multi` / `zmscore` / `zrem_multi`（ZSet）。
+  - 非原子 `PIPELINE`：`TxCmd` 新增 `Get` 变体与 `TxCmd::get` 构造器；
+    `RedisClient::pipe_exec` / `RedisPool::pipe_exec` / `RedisPoolPermit::pipe_exec`
+    返回 `Vec<redis::Value>`，空入参返回 `Ok(vec![])`。
+  - 全部批量入口空入参短路 `Ok`，不触碰连接。
 - `tests/e2e_redis.rs`：公开面 E2E（离线 fail-closed + `#[ignore]` 真连全程）。凭据只读 `FOUNDATIONX_REDISX_*` / `REDIS_URL`，本机注入认工作区根 `.config/redisx.env`。
 
 ### 变更

@@ -108,10 +108,11 @@ fn new_only_validates_and_never_connects() {
 #[test]
 fn documented_selectors_are_public() {
     // 编译期点名：这些单元入口必须对外可用
-    let cases: [RedisOperation; 10] = [
+    let cases: [RedisOperation; 11] = [
         RedisOperation::Get,
         RedisOperation::Set,
         RedisOperation::Delete,
+        RedisOperation::DeleteMany,
         RedisOperation::Exists,
         RedisOperation::Expire,
         RedisOperation::Ttl,
@@ -146,6 +147,16 @@ async fn public_async_entrypoints_are_usable() {
     assert!(client.get("k").await.is_err());
     assert!(client.hget("k", "f").await.is_err());
     assert!(client.xlen("s").await.is_err());
+    assert!(client.del_many(&["a"]).await.is_err());
+    assert!(client.hget_multi("h", &["f"]).await.is_err());
+    assert!(client.pipe_exec(&[TxCmd::get("k")]).await.is_err());
+    // 空批量短路：未建连也返回 Ok，不触网。
+    assert_eq!(client.del_many(&[]).await.expect("空 del_many"), 0);
+    assert!(client
+        .pipe_exec(&[])
+        .await
+        .expect("空 pipe_exec")
+        .is_empty());
     assert!(client
         .multi_exec(&[TxCmd::set("k", b"v".to_vec())])
         .await

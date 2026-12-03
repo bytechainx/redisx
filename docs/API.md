@@ -1,6 +1,6 @@
 # redisx 公开 API
 
-**版本 / 角色**：`redisx 0.1.2` · 生产可用的异步 Redis 适配器（三种拓扑 + 连接池背压 + 核心数据结构 + Streams 原语）
+**版本 / 角色**：`redisx 0.2.0` · 生产可用的异步 Redis 适配器（三种拓扑 + 连接池背压 + 核心数据结构 + Streams 原语 + 批量读写）
 
 ## 公开消费面
 
@@ -41,6 +41,24 @@ pool.close(std::time::Duration::from_secs(1)).await?;
 | `RedisMode::Sentinel` | 哨兵发现 master + `ConnectionManager` | 必须提供 `sentinel_master`，否则 `validate()` 失败 |
 
 Cluster 不支持非 0 逻辑库。
+
+## 批量读写
+
+三层均提供批量面。`RedisClient` 与 `RedisPoolPermit` 的批量入口**空入参短路 `Ok`**（空 `Vec` / `0` / `Ok(())`），不触碰连接；`RedisPool` 侧方法先 `acquire()` 再转发，未建连池上空批量同样报错（fail-closed）。
+
+| 面 | 方法 | 说明 |
+| --- | --- | --- |
+| `RedisClient` | `mget` / `mset`（已有）/ `del_many` | `del_many` 返回实际删除的 key 数（`i64`），经 `route()`，分类 `RedisOperation::DeleteMany`（`AmbiguousWrite` + `MultiKeySingleSlot`），结果未知时不自动重试 |
+| `RedisClient` | `hget_multi` / `hset_multi`、`lpush_multi` / `rpush_multi`、`sadd_multi` / `srem_multi` / `smismember`、`zadd_multi` / `zmscore` / `zrem_multi` | 结构批量变体，经 `with_pool_conn` 执行，**不经 `route()`、无自动重试**（与单条结构命令一致）；Cluster 下多 key 命令须落在同一 hash slot |
+| `RedisClient` / `RedisPool` / `RedisPoolPermit` | `pipe_exec(&[TxCmd]) -> Vec<redis::Value>` | 非原子 `PIPELINE`（不加 `.atomic()`），命令按序发出、不保证原子性；任一命令服务端报错整体 `Err`；空入参 `Ok(vec![])`。`TxCmd` 新增 `Get` 变体与 `TxCmd::get` 构造器。Cluster 下 pipeline 可能按 slot 拆分路由，跨 slot 命令间顺序不保证（与 `multi_exec` 的 Cluster 边界同级） |
+| `RedisPool` / `RedisPoolPermit` | `mget` / `mset` / `del_many` | permit 侧单命令预算执行；pool 侧 `acquire()` 转发；均**不经自动重试** |
+
+`mget` / `hget_multi` / `smismember` / `zmscore` 返回与入参等长对齐的逐位结果；
+`zadd_multi` 对外签名为 `(member, score)` 对（与 `zadd` 同序）。
+
+未提供 `exists` 批量变体：Redis `EXISTS key [key ...]` 只返回聚合计数而非逐 key
+结果，与 `mget` / `smismember` 的逐位语义不同；需要逐 key 存在性时用 `pipe_exec`
+排 `TxCmd::get` 或循环单 `exists`。
 
 ## 重试与副作用安全
 
