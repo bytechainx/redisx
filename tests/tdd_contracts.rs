@@ -49,6 +49,11 @@
 //! // TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 未建连返回 Ok(()) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
 //! // TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 未建连返回 Ok(0) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
 //! // TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 未建连返回 Ok(vec![]) | 红=live_batch_io_permit_pool_and_pipe | 绿=live_batch_io_permit_pool_and_pipe
+//!
+//! 说明：`RedisPoolPermit` 只能经 `RedisPool::acquire()` 获得，离线无法构造，
+//! 其四个批量入口的 TDD-PROBE 如实指向 `#[ignore]` live 用例
+//! `live_batch_io_permit_pool_and_pipe`（`tests/live_redis.rs`），离线 `cargo test`
+//! 不覆盖该探测——这是 permit 层探测强度的已知边界，非遗漏。
 
 use std::sync::Mutex;
 use std::time::Duration;
