@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use redisx::{RedisConfig, RedisError, RedisMode};
 
+const URL_USER: &str = "url-test-user";
 const SECRET: &str = "unused-test-credential";
 
 /// 与本 crate 相关的全部环境变量，便于在单个测试内独占操作（避免并行测试互相干扰）。
@@ -152,6 +153,169 @@ fn validate_accepts_defaults_and_rejects_invalid_values() {
     assert_eq!(ok.max_in_flight(), 1);
 }
 
+fn assert_url_error_redacts_userinfo(error: &RedisError) {
+    for message in [error.to_string(), format!("{error:?}")] {
+        assert!(!message.contains(URL_USER), "错误回显 URL 用户名");
+        assert!(!message.contains(SECRET), "错误回显 URL 密码");
+    }
+}
+
+#[test]
+fn from_url_errors_redact_userinfo() {
+    for url in [
+        format!("redis://{URL_USER}:{SECRET}@localhost:bad"),
+        format!("redis://{URL_USER}:{SECRET}@["),
+        format!("http://{URL_USER}:{SECRET}@localhost:6379"),
+        format!("rediss://{URL_USER}:{SECRET}@localhost/?insecure=true"),
+        format!("rediss://{URL_USER}:{SECRET}@localhost/#insecure"),
+    ] {
+        let error = RedisConfig::from_url(&url).expect_err("非法 Redis URL");
+        assert!(matches!(error, RedisError::Config(_)));
+        assert_url_error_redacts_userinfo(&error);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_url_errors_redact_path_and_userinfo() {
+    for url in [
+        format!("unix:///tmp/{URL_USER}-{SECRET}.sock"),
+        format!("redis+unix:///tmp/{URL_USER}-{SECRET}.sock?user={URL_USER}&pass={SECRET}"),
+    ] {
+        let error = RedisConfig::from_url(&url).expect_err("拒绝 Unix socket");
+        assert!(matches!(error, RedisError::Unsupported(_)));
+        assert_url_error_redacts_userinfo(&error);
+        for message in [error.to_string(), format!("{error:?}")] {
+            assert!(!message.contains("/tmp/"), "错误回显 Unix socket 目录");
+            assert!(!message.contains(".sock"), "错误回显 Unix socket 文件名");
+        }
+    }
+}
+
+#[test]
+fn host_port_errors_reject_userinfo() {
+    for addr in [
+        format!("redis://{URL_USER}:{SECRET}@localhost:6379"),
+        format!("[{URL_USER}:{SECRET}@::1"),
+        format!("{URL_USER}:{SECRET}@127.0.0.1:6379"),
+        format!("{URL_USER}:{SECRET}@127.0.0.1:bad"),
+        format!("[{URL_USER}:{SECRET}@::1]:6379"),
+        format!("{SECRET}@127.0.0.1"),
+        ":6380".to_owned(),
+        ":x:6380".to_owned(),
+        "[]:6379".to_owned(),
+        "redis://127.0.0.1:6379".to_owned(),
+    ] {
+        let error = RedisConfig::builder()
+            .addr(addr)
+            .build()
+            .expect_err("必须拒绝非法地址");
+        assert!(matches!(error, RedisError::Config(_)));
+        assert_url_error_redacts_userinfo(&error);
+    }
+
+    let cfg = RedisConfig::builder()
+        .addr("::1:6380")
+        .build()
+        .expect("兼容无括号 IPv6");
+    assert_eq!(cfg.addr(), "::1:6380");
+
+    let error = RedisConfig::builder()
+        .addr("[invalid-ipv6")
+        .build()
+        .expect_err("必须拒绝未闭合的 IPv6 地址");
+    for message in [error.to_string(), format!("{error:?}")] {
+        assert!(message.contains("非法 IPv6 地址"));
+        assert!(!message.contains("invalid-ipv6"));
+    }
+}
+
+#[test]
+fn unused_standalone_nodes_redact_userinfo() {
+    let expected_with_user = format!("redis://{URL_USER}:***@127.0.0.1:6379/0?tag=a@b");
+    for (node, expected) in [
+        (
+            format!("{URL_USER}:{SECRET}@127.0.0.1:6379"),
+            "***@127.0.0.1:6379",
+        ),
+        (format!("{URL_USER}:{SECRET}@h/path://x"), "***@h/path://x"),
+        (
+            format!("{URL_USER}:{SECRET}@redis://127.0.0.1:6379"),
+            "***@redis://127.0.0.1:6379",
+        ),
+        (
+            format!("{URL_USER}:{SECRET}@redis://other-user:other-secret@127.0.0.1:6379"),
+            "***@127.0.0.1:6379",
+        ),
+        (
+            format!("redis://{SECRET}@127.0.0.1:6379/0?tag=a@b"),
+            "redis://***@127.0.0.1:6379/0?tag=a@b",
+        ),
+        (
+            format!("redis://{URL_USER}:{SECRET}@127.0.0.1:6379/0?tag=a@b"),
+            expected_with_user.as_str(),
+        ),
+        (
+            format!("redis://{URL_USER}:{SECRET}/part@127.0.0.1:6379"),
+            "***@127.0.0.1:6379",
+        ),
+        (
+            format!("1://{URL_USER}:{SECRET}@127.0.0.1:6379"),
+            "***@127.0.0.1:6379",
+        ),
+    ] {
+        let cfg = RedisConfig::builder()
+            .addr("127.0.0.1:6379")
+            .nodes([node])
+            .build()
+            .expect("Standalone 忽略种子节点");
+        for message in [format!("{cfg:?}"), cfg.display_endpoint()] {
+            assert_eq!(
+                message.contains(URL_USER),
+                expected.contains(URL_USER),
+                "展示用户名不符合预期"
+            );
+            assert!(!message.contains(SECRET), "展示回显密码");
+            assert!(!message.contains("other-user"), "展示回显内嵌用户名");
+            assert!(!message.contains("other-secret"), "展示回显内嵌密码");
+            assert!(message.contains(expected), "种子展示结果错误");
+        }
+    }
+}
+
+#[test]
+fn seed_url_errors_redact_userinfo() {
+    for mode in [RedisMode::Cluster, RedisMode::Sentinel] {
+        for node in [
+            format!("redis://{URL_USER}:{SECRET}@"),
+            format!("redis://{URL_USER}:{SECRET}@localhost/bad-db"),
+            format!("http://{URL_USER}:{SECRET}@localhost:6379"),
+            format!("{URL_USER}:{SECRET}@127.0.0.1:6379"),
+            format!("rediss://{URL_USER}:{SECRET}@localhost/?insecure=true"),
+            format!("rediss://{URL_USER}:{SECRET}@localhost/#insecure"),
+        ] {
+            let error = RedisConfig::builder()
+                .mode(mode)
+                .sentinel_master("mymaster")
+                .nodes([node])
+                .build()
+                .expect_err("非法节点 URL");
+            assert!(matches!(error, RedisError::Config(_)));
+            assert_url_error_redacts_userinfo(&error);
+        }
+    }
+
+    for text in [
+        format!("mode = \"cluster\"\nnodes = [\"redis://{URL_USER}:{SECRET}@\"]"),
+        format!("mode = \"cluster\"\nnodes = [\"{URL_USER}:{SECRET}@127.0.0.1:6379\"]"),
+        format!("addr = \"{URL_USER}:{SECRET}@127.0.0.1:6379\""),
+    ] {
+        let error = RedisConfig::from_toml(&text).expect_err("TOML 包含非法地址");
+        assert!(matches!(error, RedisError::Config(_)));
+        assert_url_error_redacts_userinfo(&error);
+    }
+}
+
 #[test]
 fn topology_specific_rules() {
     // Cluster：非 0 逻辑库非法
@@ -162,24 +326,6 @@ fn topology_specific_rules() {
         .build()
         .expect_err("cluster 不支持 db != 0");
     assert!(err.to_string().contains("逻辑库"));
-
-    // Cluster：种子非法 URL 非法（且错误信息不含密码）
-    let node = format!("redis://alice:{SECRET}@");
-    let err = RedisConfig::builder()
-        .mode(RedisMode::Cluster)
-        .nodes([node])
-        .build()
-        .expect_err("非法节点 URL");
-    assert!(!err.to_string().contains(SECRET), "err={err}");
-
-    // from_url 解析失败时同样不得把 URL 密码带入错误消息
-    let bad_url = format!("redis://alice:{SECRET}@127.0.0.1:not-a-port");
-    let url_err = RedisConfig::from_url(&bad_url).expect_err("非法 URL 端口");
-    assert!(!url_err.to_string().contains(SECRET), "display={url_err}");
-    assert!(
-        !format!("{url_err:?}").contains(SECRET),
-        "debug={url_err:?}"
-    );
 
     // Sentinel：缺少 master 名非法
     let err = RedisConfig::builder()
@@ -407,6 +553,20 @@ fn from_env_reads_prefixed_variables() {
     assert_eq!(url_cfg.db(), 2);
     assert_eq!(url_cfg.mode(), RedisMode::Standalone);
     assert!(!url_cfg.tls());
+
+    std::env::set_var(
+        redisx::ENV_URL,
+        format!("redis://{URL_USER}:{SECRET}@localhost:bad"),
+    );
+    let error = RedisConfig::from_env().expect_err("REDIS_URL 非法");
+    assert_url_error_redacts_userinfo(&error);
+
+    clear_env();
+    std::env::set_var(redisx::ENV_MODE, "cluster");
+    std::env::set_var(redisx::ENV_NODES, format!("redis://{URL_USER}:{SECRET}@"));
+    let error = RedisConfig::from_env().expect_err("FOUNDATIONX_REDISX_NODES 非法");
+    assert!(matches!(error, RedisError::Config(_)));
+    assert_url_error_redacts_userinfo(&error);
 
     // 非法取值必须 fail-closed
     clear_env();

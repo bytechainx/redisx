@@ -7,9 +7,7 @@ use std::time::Duration;
 
 use crate::error::{RedisError, RedisResult};
 
-use super::parse::{
-    env_nonempty, parse_bool, parse_mode, redact_seed_url, split_nodes, url_has_insecure_param,
-};
+use super::parse::{env_nonempty, parse_bool, parse_mode, split_nodes, url_has_insecure_param};
 use super::{
     RedisConfig, RedisConfigWire, RedisMode, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS, ENV_DB,
     ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL,
@@ -62,7 +60,9 @@ impl RedisConfig {
     ///
     /// # Errors
     ///
-    /// URL 不可解析、使用 `insecure` TLS 或 Unix socket 时返回 [`RedisError::Config`]。
+    /// URL 不可解析或使用 `insecure` TLS 时返回 [`RedisError::Config`]。
+    /// Unix socket 返回 [`RedisError::Unsupported`]（解析阶段拒绝时返回配置错误）。
+    /// 错误消息省略输入 URL。
     pub fn from_url(url: &str) -> RedisResult<Self> {
         use redis::IntoConnectionInfo;
 
@@ -75,9 +75,9 @@ impl RedisConfig {
             }
         }
 
-        let info = url.into_connection_info().map_err(|_| {
-            RedisError::Config(format!("Redis URL 非法: `{}`", redact_seed_url(url)))
-        })?;
+        let info = url
+            .into_connection_info()
+            .map_err(|_| RedisError::Config("Redis URL 非法".to_owned()))?;
 
         let (addr, tls) = match info.addr {
             redis::ConnectionAddr::Tcp(host, port) => (format!("{host}:{port}"), false),
@@ -95,11 +95,8 @@ impl RedisConfig {
                 }
                 (format!("{host}:{port}"), true)
             }
-            redis::ConnectionAddr::Unix(path) => {
-                return Err(RedisError::Unsupported(format!(
-                    "不支持 unix socket URL: {}",
-                    path.display()
-                )));
+            redis::ConnectionAddr::Unix(_) => {
+                return Err(RedisError::Unsupported("不支持 unix socket URL".to_owned()));
             }
         };
 
