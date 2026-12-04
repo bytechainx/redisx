@@ -12,7 +12,7 @@
 //! ```bash
 //! set -a; . /home/workspace/bytechainx/.config/redisx.env; set +a
 //! cd /home/workspace/bytechainx/.worktrees/redisx/e2e-public-api
-//! CARGO_TARGET_DIR=/home/workspace/bytechainx/.cargo/wt/redisx \
+//! CARGO_TARGET_DIR=/home/workspace/bytechainx/.agents/cache/cargo/wt/redisx \
 //!   cargo test --test e2e_redis -- --include-ignored --test-threads=1
 //! ```
 
@@ -907,7 +907,7 @@ async fn offline_config_and_unreachable_connect() {
 
 /// 完整真连：002 入口 + 公开面其余命令。键名唯一化并删除。
 #[tokio::test]
-#[ignore = "需要真实 Redis 与 FOUNDATIONX_REDISX_* / REDIS_URL"]
+#[ignore = "需要真实 Redis 与 FOUNDATIONX_REDISX_* / REDIS_URL (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn e2e_live_full_journey() {
     assert_manifest_wellformed();
     phase_constants();

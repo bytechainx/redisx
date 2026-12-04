@@ -124,7 +124,9 @@ async fn pipeline_ttl_zero_rejected_and_empty_noop() {
 fn retry_safety_blocks_side_effect_commands() {
     for op in [
         RedisOperation::Set,
+        RedisOperation::Mset,
         RedisOperation::Delete,
+        RedisOperation::DeleteMany,
         RedisOperation::Expire,
         RedisOperation::Incr,
         RedisOperation::Publish,

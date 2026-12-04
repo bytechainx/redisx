@@ -7,7 +7,7 @@
 //! TDD 行为契约（特性 002）。
 //!
 //! 入口集合 = `specs/features/002-public-api-compliance-and-test-tiers/contracts/public-api-contract.md`
-//! 登记的 14 个 redisx 入口（分布式锁按 `lock_acquire` / `lock_release` / `lock_extend` 分列）。
+//! 登记的 35 个 redisx 公开入口（含 38 条 `TDD-PROBE` 探针，分布式锁按 `lock_acquire` / `lock_release` / `lock_extend` 分列）。
 //!
 //! 全部用例离线：失败路径使用未建连的池（`RedisPool::new` 只校验配置）与必然拒绝连接的
 //! `127.0.0.1:1`，不依赖真实 Redis 服务。
@@ -373,6 +373,24 @@ async fn batch_io_fail_closed_and_empty_short_circuit() {
     assert!(pool.mset(&[("a", b"1".as_slice())]).await.is_err());
     assert!(pool.del_many(&["a"]).await.is_err());
     assert!(pool.pipe_exec(&[TxCmd::get("k")]).await.is_err());
+
+    // pool 侧空入参亦须先 acquire() 并在未建连池上 fail-closed
+    assert!(matches!(
+        pool.mget(&[]).await,
+        Err(RedisError::Connection(_))
+    ));
+    assert!(matches!(
+        pool.mset(&[]).await,
+        Err(RedisError::Connection(_))
+    ));
+    assert!(matches!(
+        pool.del_many(&[]).await,
+        Err(RedisError::Connection(_))
+    ));
+    assert!(matches!(
+        pool.pipe_exec(&[]).await,
+        Err(RedisError::Connection(_))
+    ));
 
     // 空入参短路：client 侧返回 Ok 且不触网（未建连也成立）。
     assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);

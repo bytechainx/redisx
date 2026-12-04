@@ -185,9 +185,8 @@ impl RedisPool {
         self.acquire().await?.get(key).await
     }
 
-    /// `SET`（无 TTL；转发 [`crate::client::RedisClient::set`]，重试分类经
-    /// [`crate::resilience::RedisOperation::Set`] 矩阵单一来源——写入结果未知时
-    /// 不自动重试）。
+    /// `SET`（无 TTL；转发 [`RedisPoolPermit::set`]，不自动重试——与
+    /// [`crate::resilience::RedisOperation::Set`] 的 `AmbiguousWrite` 口径一致）。
     ///
     /// # Errors
     ///
@@ -734,5 +733,63 @@ mod tests {
         let debug = format!("{pool:?}");
         assert!(!debug.contains(&secret), "pool debug={debug}");
         assert!(pool.config().has_password());
+    }
+
+    #[tokio::test]
+    async fn pool_and_permit_batch_commands_behavior() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let pool = RedisPool::test_probe(calls.clone());
+
+        // Permit 侧空入参短路：不触达 driver
+        let permit = pool.acquire().await.expect("permit");
+        assert!(permit
+            .mget(&[])
+            .await
+            .expect("permit empty mget")
+            .is_empty());
+        permit.mset(&[]).await.expect("permit empty mset");
+        assert_eq!(
+            permit.del_many(&[]).await.expect("permit empty del_many"),
+            0
+        );
+        assert!(permit
+            .pipe_exec(&[])
+            .await
+            .expect("permit empty pipe_exec")
+            .is_empty());
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "permit 空批量不应触达 driver"
+        );
+
+        // Permit 侧非空批量：每项均进入 probe driver
+        let _ = permit.mget(&["k"]).await.expect_err("probe mget");
+        let _ = permit
+            .mset(&[("k", b"v".as_slice())])
+            .await
+            .expect_err("probe mset");
+        let _ = permit.del_many(&["k"]).await.expect_err("probe del_many");
+        let _ = permit
+            .pipe_exec(&[TxCmd::get("k")])
+            .await
+            .expect_err("probe pipe_exec");
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+        drop(permit);
+        assert_eq!(pool.stats().in_flight, 0);
+
+        // Pool 侧批量入口：每项进入 probe driver 并正确归还 lane
+        let _ = pool.mget(&["k"]).await.expect_err("pool mget");
+        let _ = pool
+            .mset(&[("k", b"v".as_slice())])
+            .await
+            .expect_err("pool mset");
+        let _ = pool.del_many(&["k"]).await.expect_err("pool del_many");
+        let _ = pool
+            .pipe_exec(&[TxCmd::get("k")])
+            .await
+            .expect_err("pool pipe_exec");
+        assert_eq!(calls.load(Ordering::SeqCst), 8);
+        assert_eq!(pool.stats().in_flight, 0);
     }
 }

@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use crate::error::{RedisError, RedisResult};
 
-use super::parse::{env_nonempty, parse_bool, parse_mode, split_nodes};
+use super::parse::{
+    env_nonempty, parse_bool, parse_mode, redact_seed_url, split_nodes, url_has_insecure_param,
+};
 use super::{
     RedisConfig, RedisConfigWire, RedisMode, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS, ENV_DB,
     ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL,
@@ -64,9 +66,18 @@ impl RedisConfig {
     pub fn from_url(url: &str) -> RedisResult<Self> {
         use redis::IntoConnectionInfo;
 
-        let info = url
-            .into_connection_info()
-            .map_err(|e| RedisError::Config(format!("Redis URL 非法: {e}")))?;
+        if let Ok(parsed) = url::Url::parse(url) {
+            if url_has_insecure_param(&parsed) {
+                return Err(RedisError::Config(
+                    "拒绝 insecure TLS（rediss://…#insecure / ?insecure）；仅允许证书校验 TLS"
+                        .to_owned(),
+                ));
+            }
+        }
+
+        let info = url.into_connection_info().map_err(|_| {
+            RedisError::Config(format!("Redis URL 非法: `{}`", redact_seed_url(url)))
+        })?;
 
         let (addr, tls) = match info.addr {
             redis::ConnectionAddr::Tcp(host, port) => (format!("{host}:{port}"), false),
@@ -78,7 +89,7 @@ impl RedisConfig {
             } => {
                 if insecure {
                     return Err(RedisError::Config(
-                        "拒绝 insecure TLS（rediss://…?insecure 或等价）；仅允许证书校验 TLS"
+                        "拒绝 insecure TLS（rediss://…#insecure / ?insecure）；仅允许证书校验 TLS"
                             .to_owned(),
                     ));
                 }

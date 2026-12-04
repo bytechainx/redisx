@@ -49,7 +49,7 @@
 //! ## 重试与副作用安全
 //!
 //! [`RedisClient::with_retry`] 只在命令的 [`RedisRetrySafety`] 为只读或幂等时进入重试环；
-//! `SET`（带 TTL）、`DEL`、`PEXPIRE`、`INCR`、`PUBLISH` 等结果不明或非幂等的命令**永远**只执行
+//! `SET`、`MSET`、`DEL`、`DeleteMany`、`PEXPIRE`、`INCR`、`PUBLISH` 等结果不明或非幂等的命令**永远**只执行
 //! 一次，避免超时后重复副作用。退避为指数增长，可叠加抖动与总 deadline。
 
 #![cfg_attr(

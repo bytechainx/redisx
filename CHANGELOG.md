@@ -29,7 +29,8 @@
   - 非原子 `PIPELINE`：`TxCmd` 新增 `Get` 变体与 `TxCmd::get` 构造器；
     `RedisClient::pipe_exec` / `RedisPool::pipe_exec` / `RedisPoolPermit::pipe_exec`
     返回 `Vec<redis::Value>`，空入参返回 `Ok(vec![])`。
-  - 全部批量入口空入参短路 `Ok`，不触碰连接。
+  - `RedisClient` 与 `RedisPoolPermit` 全部批量入口空入参短路 `Ok`，不触碰连接；
+    `RedisPool` 侧先 `acquire()` 后转发（未建连池 fail-closed）。
 - `tests/e2e_redis.rs`：公开面 E2E（离线 fail-closed + `#[ignore]` 真连全程）。凭据只读 `FOUNDATIONX_REDISX_*` / `REDIS_URL`，本机注入认工作区根 `.config/redisx.env`。
 
 ### 变更

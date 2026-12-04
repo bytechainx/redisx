@@ -96,7 +96,7 @@ async fn connect_cluster() -> redisx::RedisResult<RedisPool> {
 | `nodes` | `FOUNDATIONX_REDISX_NODES` | string / array | 空 | Cluster / Sentinel 种子，逗号分隔或 TOML 数组 |
 | `sentinel_master` | `FOUNDATIONX_REDISX_SENTINEL_MASTER` | string | 无 | Sentinel 服务名（Sentinel 模式必填） |
 | `username` | `FOUNDATIONX_REDISX_USERNAME` | string | `from_env` 默认 `default` | ACL 用户名 |
-| `password` | `FOUNDATIONX_REDISX_PASSWORD` | string | 无 | 密码；`Debug` 脱敏 |
+| `—`（TOML 拒绝） | `FOUNDATIONX_REDISX_PASSWORD` | string | 无 | 密码（只能经环境变量或 builder 注入，`from_toml()` 拒绝明文）；`Debug` 脱敏 |
 | `db` | `FOUNDATIONX_REDISX_DB` | integer | `0` | 逻辑库；Cluster 必须为 0 |
 | `tls` | `FOUNDATIONX_REDISX_TLS` | boolean | `false` | 启用后强制证书校验，拒绝 insecure |
 | `mode` | `FOUNDATIONX_REDISX_MODE` | string | `standalone` | `standalone` / `cluster` / `sentinel`（`single` 等价 standalone） |
@@ -134,10 +134,10 @@ async fn connect_with_retry() -> redisx::RedisResult<RedisClient> {
 }
 ```
 
-只有 `RedisRetrySafety::ReadOnly`（`GET` / `EXISTS` / `PTTL` / `MGET`）与
-`RedisRetrySafety::Idempotent`（`SET` 无 TTL、`MSET`）会重试；
-`DEL` / `PEXPIRE` / `SET`+TTL 属 `AmbiguousWrite`，`INCR` / `PUBLISH` 属 `NeverAutomatic`，
-一律只执行一次。
+只有 `RedisRetrySafety::ReadOnly`（`GET` / `EXISTS` / `PTTL` / `MGET`）会自动重试
+（当前无映射到 `RedisRetrySafety::Idempotent` 的命令）；
+`SET` / `MSET` / `DEL` / `DeleteMany` / `PEXPIRE` 属 `AmbiguousWrite`，
+`INCR` / `PUBLISH` 属 `NeverAutomatic`，一律只执行一次。
 
 ## License
 

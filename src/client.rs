@@ -631,6 +631,18 @@ mod tests {
             probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client.incr("k", 1).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "INCR 不得自动重试");
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let client =
+            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+        let _ = client.mset(&[("k", b"v".as_slice())]).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "MSET 不得自动重试");
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let client =
+            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+        let _ = client.del_many(&["k"]).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "DEL 多 key 不得自动重试");
     }
 
     #[tokio::test]

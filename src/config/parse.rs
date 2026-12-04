@@ -55,6 +55,14 @@ pub(super) fn parse_host_port(addr: &str) -> RedisResult<(String, u16)> {
     }
 }
 
+/// 校验 URL query 是否包含 `insecure` 开关（除显式 `false` / `0` 外一律拒绝）。
+pub(super) fn url_has_insecure_param(parsed: &url::Url) -> bool {
+    parsed.query_pairs().any(|(key, value)| {
+        key.eq_ignore_ascii_case("insecure")
+            && !matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false")
+    })
+}
+
 /// 校验种子节点：非空、URL 可解析、且不使用 insecure TLS。
 pub(super) fn validate_seed(seed: &str) -> RedisResult<()> {
     let seed = seed.trim();
@@ -69,6 +77,9 @@ pub(super) fn validate_seed(seed: &str) -> RedisResult<()> {
             return Err(RedisError::Config(format!(
                 "节点 URL 缺少主机名 `{redacted}`"
             )));
+        }
+        if url_has_insecure_param(&parsed) {
+            return Err(RedisError::Config("拒绝 insecure TLS 节点 URL".to_owned()));
         }
         use redis::IntoConnectionInfo;
         let info = seed
