@@ -52,7 +52,7 @@ impl RedisClient {
     ///
     /// # Errors
     ///
-    /// 配置校验失败时返回 [`RedisError::Config`]。
+    /// 配置校验失败时返回 [`RedisError::Config`](crate::RedisError::Config)。
     pub fn new(config: RedisConfig) -> RedisResult<Self> {
         Ok(RedisPool::new(config)?.client())
     }
@@ -207,7 +207,7 @@ impl RedisClient {
     ///
     /// # Errors
     ///
-    /// TTL 为 0 或小于 1ms 返回 [`RedisError::Config`]；其余同 [`RedisClient::set`]。
+    /// TTL 为 0 或小于 1ms 返回 [`RedisError::Config`](crate::RedisError::Config)；其余同 [`RedisClient::set`]。
     pub async fn set_ex(&self, key: &str, value: Vec<u8>, ttl: Duration) -> RedisResult<()> {
         let this = self.clone();
         let key = key.to_owned();
@@ -300,7 +300,7 @@ impl RedisClient {
     ///
     /// # Errors
     ///
-    /// TTL 非法返回 [`RedisError::Config`]；其余同 [`RedisClient::set`]。
+    /// TTL 非法返回 [`RedisError::Config`](crate::RedisError::Config)；其余同 [`RedisClient::set`]。
     pub async fn expire(&self, key: &str, ttl: Duration) -> RedisResult<bool> {
         let this = self.clone();
         let key = key.to_owned();
@@ -312,7 +312,7 @@ impl RedisClient {
         .await
     }
 
-    /// `PTTL`：key 不存在 → [`RedisError::Missing`]；无过期 → `Ok(None)`。
+    /// `PTTL`：key 不存在 → [`RedisError::Missing`](crate::RedisError::Missing)；无过期 → `Ok(None)`。
     ///
     /// # Errors
     ///
