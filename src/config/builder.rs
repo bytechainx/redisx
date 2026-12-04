@@ -117,7 +117,7 @@ impl RedisConfig {
     ///
     /// 优先级：
     /// 1. `REDIS_URL`（若为非空）——覆盖地址、认证、库与 TLS；
-    /// 2. 否则读取 `FOUNDATIONX_REDISX_*`（常量见 [`ENV_PREFIX`] 系列）：
+    /// 2. 否则读取 `FOUNDATIONX_REDISX_*`（常量见 [`ENV_PREFIX`](super::ENV_PREFIX) 系列）：
     ///    `ADDR` / `USERNAME`（默认 `default`）/ `PASSWORD` / `DB` / `TLS` / `MODE` /
     ///    `NODES` / `SENTINEL_MASTER` / `WARMUP` / `MAX_IN_FLIGHT` / `BLOCKING_TIMEOUT_MS`。
     ///
@@ -249,7 +249,7 @@ impl RedisConfigBuilder {
 
     /// 从回调注入密码（返回 `None` 表示清除）。
     ///
-    /// 明文仅存于内存配置；[`fmt::Debug`] 脱敏；禁止日志打印返回值。
+    /// 明文仅存于内存配置；[`std::fmt::Debug`] 脱敏；禁止日志打印返回值。
     #[must_use]
     pub fn password_from_provider<F>(mut self, provider: F) -> Self
     where

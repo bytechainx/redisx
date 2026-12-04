@@ -1,4 +1,4 @@
-//! 按 [`RedisConfig`](crate::RedisConfig) 建连：Standalone / Cluster / Sentinel。
+//! 按 [`RedisConfig`] 建连：Standalone / Cluster / Sentinel。
 
 use redis::aio::ConnectionManager;
 use redis::cluster::ClusterClient;
