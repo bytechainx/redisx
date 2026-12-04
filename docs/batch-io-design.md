@@ -1,7 +1,6 @@
 # 批量读写 API 设计稿（评审用）
 
-> 状态：**草案，未经评审**。本文只定 API 签名、语义边界与测试面，不改实现。
-> 评审通过后按本稿在 `docs/batch-io-design` 之后的新分支实施。
+> 状态：**已按 §10 裁定实施（v0.2.0）**。本文记录 API 签名、语义边界与测试面。
 
 ## 1. 背景与目标
 
@@ -23,8 +22,8 @@ redisx 现状：
 
 1. **签名风格对齐现状**：key 用 `&str`，value 用 `Vec<u8>` / `&[u8]`，
    批量入参用切片，返回与 Redis 原生命令语义一致（计数 / 逐位结果）。
-2. **空入参短路**：所有批量方法空入参直接返回 `Ok`（空 Vec / `0` / `()`），
-   不触碰连接——与现有 `mget`/`mset`/`multi_set` 约定一致。
+2. **空入参短路**：`RedisClient` 与 `RedisPoolPermit` 的批量方法空入参直接返回 `Ok`（空 Vec / `0` / `()`），
+   不触碰连接；`RedisPool` 侧方法先 `acquire()` 后转发（未建连池 fail-closed）。
 3. **重试分类单一来源**：凡走 `route()` 的新命令必须先在 `RedisOperation`
    归类；结构命令与 pipeline 沿用 `with_pool_conn`（不自动重试），与现有
    `hset`/`sadd`/`multi_exec` 行为一致，不新增分类负担。
@@ -75,7 +74,7 @@ pub async fn del_many(&self, keys: &[&str]) -> RedisResult<i64>;
 ### 3.5 语义备注
 
 - `mget` 返回 `Vec<Option<Vec<u8>>>`，与 keys 等长对齐，缺失位 `None`。
-- `mset` 无 TTL；需要 TTL 的批量写走 `pipe_exec`/`multi_exec`（见 §5）。
+- `mset` 无 TTL；需要 TTL 的批量写走 `RedisClient::pipeline_set`（见 `src/ext.rs`；`TxCmd` 不含 TTL 变体）。
 - `del_many` 返回实际删除的 key 数（`i64`），与单 `del` 的 `bool` 不同——
   批量语义用计数，与 Redis DEL 原生返回一致。
 
@@ -130,7 +129,7 @@ redis-rs 均有对应 `AsyncCommands`（`sadd`/`srem` 的 member 参数接受 `V
 ### 4.4 ZSet
 
 ```rust
-/// ZADD 多成员（score, member 对）：返回新增成员数
+/// ZADD 多成员（member, score 对）：返回新增成员数
 pub async fn zadd_multi(&self, key: &str, items: &[(Vec<u8>, f64)]) -> RedisResult<i64>;
 /// ZMSCORE：返回与 members 等长对齐的 Vec<Option<f64>>
 pub async fn zmscore(&self, key: &str, members: &[Vec<u8>])
@@ -197,7 +196,7 @@ pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>>;
 | --- | --- | --- | --- | --- |
 | `Client::del_many` | 是 | `DeleteMany`（新增） | AmbiguousWrite | MultiKeySingleSlot |
 | `Client::mget/mset` | 已有 | Mget/Mset | 不变 | 不变 |
-| 结构批量 11 个方法 | 否（with_pool_conn） | — | 不自动重试（同现有结构命令） | — |
+| 结构批量 10 个方法 | 否（with_pool_conn） | — | 不自动重试（同现有结构命令） | — |
 | `Client::pipe_exec` | 否 | — | 不自动重试（同 multi_exec） | None（非原子） |
 | `Permit/Pool::pipe_exec` | 否 | — | 不自动重试 | None |
 
@@ -256,7 +255,7 @@ pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>>;
 
 ## 10. 裁定记录（2026-12-04，Agent 裁定，待人审复核）
 
-1. **命令面清单**：批准。KV 3 个 + 结构 11 个 + `pipe_exec` 三层 + `TxCmd::Get`
+1. **命令面清单**：批准。KV 3 个 + 结构 10 个 + `pipe_exec` 三层 + `TxCmd::Get`
    覆盖本 crate 已暴露结构的全部 Redis 原生批量命令；streams/pubsub 无缺口。
 2. **`del_many` 返回 `i64`**：批准。与 Redis DEL 原生返回一致，与
    `sadd`/`zrem` 等计数型批量返回同档；`bool` 会丢失「删了几个」的信息。

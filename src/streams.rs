@@ -1,4 +1,4 @@
-//! Redis Streams 一等 API（可靠消息通道；Pub/Sub 的可达性**不**由本模块保证）。
+//! Redis Streams 一等 API（日志流原语，非可靠消息总线；Pub/Sub 的可达性同样**不**由本模块保证）。
 //!
 //! 覆盖 `XADD` / `XLEN` / `XRANGE` / `XREAD` / `XREAD BLOCK` / `XDEL` / `XACK`。
 //! 消费组管理（`XGROUP` / `XREADGROUP`）未在本 crate 内提供，因此 `XACK` 需由调用方先用其他

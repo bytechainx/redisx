@@ -172,6 +172,15 @@ fn topology_specific_rules() {
         .expect_err("非法节点 URL");
     assert!(!err.to_string().contains(SECRET), "err={err}");
 
+    // from_url 解析失败时同样不得把 URL 密码带入错误消息
+    let bad_url = format!("redis://alice:{SECRET}@127.0.0.1:not-a-port");
+    let url_err = RedisConfig::from_url(&bad_url).expect_err("非法 URL 端口");
+    assert!(!url_err.to_string().contains(SECRET), "display={url_err}");
+    assert!(
+        !format!("{url_err:?}").contains(SECRET),
+        "debug={url_err:?}"
+    );
+
     // Sentinel：缺少 master 名非法
     let err = RedisConfig::builder()
         .mode(RedisMode::Sentinel)
@@ -227,10 +236,24 @@ fn mode_is_inferred_from_url_and_text() {
         assert_eq!(cfg.mode(), expected, "text={text}");
     }
 
-    // insecure TLS（URL 片段 #insecure）与 unix socket fail-closed
-    let insecure =
-        RedisConfig::from_url("rediss://127.0.0.1:6380/#insecure").expect_err("insecure");
-    assert!(matches!(insecure, RedisError::Config(_)), "{insecure}");
+    // insecure TLS（URL 片段 #insecure 与 ?insecure / ?insecure=true）与 unix socket fail-closed
+    for bad_tls in [
+        "rediss://127.0.0.1:6380/#insecure",
+        "rediss://127.0.0.1:6380/?insecure",
+        "rediss://127.0.0.1:6380/?insecure=true",
+    ] {
+        let insecure = RedisConfig::from_url(bad_tls).expect_err(bad_tls);
+        assert!(matches!(insecure, RedisError::Config(_)), "{insecure}");
+    }
+    let insecure_seed = RedisConfig::builder()
+        .mode(RedisMode::Cluster)
+        .nodes(["rediss://127.0.0.1:6380/?insecure=true"])
+        .build()
+        .expect_err("cluster insecure seed");
+    assert!(
+        matches!(insecure_seed, RedisError::Config(_)),
+        "{insecure_seed}"
+    );
     let unix = RedisConfig::from_url("unix:///tmp/redis.sock").expect_err("unix");
     assert!(matches!(unix, RedisError::Unsupported(_)), "{unix}");
     let bad_mode = RedisConfig::from_toml("mode = \"wat\"").expect_err("bad mode");

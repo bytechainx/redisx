@@ -15,11 +15,21 @@ use crate::error_map::map_redis_result;
 use crate::pool::RedisBackend;
 
 /// 持有锁时的所有权令牌 + fencing 序号。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RedisLock {
     key: String,
     token: String,
     fence: u64,
+}
+
+impl std::fmt::Debug for RedisLock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RedisLock")
+            .field("key", &self.key)
+            .field("token", &"***")
+            .field("fence", &self.fence)
+            .finish()
+    }
 }
 
 impl RedisLock {
@@ -548,5 +558,18 @@ mod tests {
         assert!(redis_value_as_i64(&redis::Value::BulkString(b"not-int".to_vec())).is_err());
         assert!(redis_value_as_i64(&redis::Value::SimpleString("x".into())).is_err());
         assert!(redis_value_as_i64(&redis::Value::Array(vec![])).is_err());
+    }
+
+    #[test]
+    fn lock_debug_redacts_token() {
+        let lock = RedisLock {
+            key: "lock:k".into(),
+            token: "secret-lock-token-value".into(),
+            fence: 42,
+        };
+        let debug = format!("{lock:?}");
+        assert!(debug.contains("lock:k"), "debug={debug}");
+        assert!(debug.contains("***"), "debug={debug}");
+        assert!(!debug.contains("secret-lock-token-value"), "debug={debug}");
     }
 }

@@ -62,7 +62,7 @@ Cluster 不支持非 0 逻辑库。
 
 ## 重试与副作用安全
 
-`RedisClient::with_retry` 只在命令的 `RedisRetrySafety` 为只读（`ReadOnly`）或幂等（`Idempotent`）时进入重试环；`SET`（带 TTL）、`DEL`、`PEXPIRE`、`INCR`、`PUBLISH` 等结果不明（`AmbiguousWrite`）或非幂等（`NeverAutomatic`）的命令**永远**只执行一次，避免超时后重复副作用。`RedisOperation::retry_safety()` / `atomicity()` 为 `const fn`，可在编译期归类。
+`RedisClient::with_retry` 只在命令的 `RedisRetrySafety` 为只读（`ReadOnly`）或幂等（`Idempotent`）时进入重试环；`SET`、`MSET`、`DEL`、`DeleteMany`、`PEXPIRE`、`INCR`、`PUBLISH` 等结果不明（`AmbiguousWrite`）或非幂等（`NeverAutomatic`）的命令**永远**只执行一次，避免超时后重复副作用。`RedisOperation::retry_safety()` / `atomicity()` 为 `const fn`，可在编译期归类。
 
 ## 能力边界
 

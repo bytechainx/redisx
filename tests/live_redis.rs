@@ -11,7 +11,7 @@
 //! ```bash
 //! set -a; source /home/workspace/bytechainx/.config/redisx.env; set +a
 //! cd <crate 根>
-//! CARGO_TARGET_DIR=/home/workspace/bytechainx/.cargo/target \
+//! CARGO_TARGET_DIR=/home/workspace/bytechainx/.agents/cache/cargo/target \
 //!   cargo test --test live_redis -- --ignored --test-threads=1
 //! ```
 //!
@@ -81,7 +81,7 @@ async fn cleanup_keys(client: &RedisClient, keys: &[String]) {
 
 /// 建连 + 结构化探活 + 指标 + close 收尾。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_connect_ping_health_and_close() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         // 纯项：ENV_* 常量点名。
@@ -149,7 +149,7 @@ async fn live_connect_ping_health_and_close() {
 
 /// 唯一化 key 的数据面往返 + TTL + 批量 + 强制清理。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_kv_roundtrip_ttl_and_cleanup() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -294,7 +294,7 @@ async fn live_kv_roundtrip_ttl_and_cleanup() {
 
 /// 分布式锁的取 / 续 / 放往返与竞争失败路径。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_lock_acquire_release_extend_roundtrip() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -392,7 +392,7 @@ async fn live_lock_acquire_release_extend_roundtrip() {
 
 /// 池构造路径（client_name / warmup）、permit 生命周期与池级命令。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_pool_construct_permit_and_lifecycle() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         // to_builder 派生 + CLIENT SETNAME + warmup PING（建池路径真实执行）。
@@ -528,7 +528,7 @@ async fn live_pool_construct_permit_and_lifecycle() {
 
 /// Hash / List（含 BLPOP）/ Set / ZSet 全量命令往返。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_structures_hash_list_set_zset() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -734,7 +734,7 @@ async fn live_structures_hash_list_set_zset() {
 
 /// Streams：xadd / xadd_with_id / xlen / xrange / xread / xread_block / xdel / xack（经消费组）。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_streams_xadd_xread_xdel_xack() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -877,7 +877,7 @@ async fn live_streams_xadd_xread_xdel_xack() {
 
 /// 事务（multi_exec / multi_set）与 pipeline_set。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_transaction_and_pipeline() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -1031,7 +1031,7 @@ async fn live_transaction_and_pipeline() {
 
 /// Lua：eval_script / script_load_and_eval / eval_sha（含 NOSCRIPT→Missing fail-closed）。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_lua_scripts_eval_sha() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -1132,7 +1132,7 @@ async fn live_lua_scripts_eval_sha() {
 
 /// Pub/Sub：pool.subscribe / RedisPubSub::connect_config / publish / 两种消息流。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_pubsub_roundtrip() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let pool = RedisPool::connect_from_env().await.unwrap_or_else(|error| {
@@ -1202,7 +1202,7 @@ async fn live_pubsub_roundtrip() {
 
 /// 配置入口：from_url（connect_url）与 from_toml（+ password_from_provider 注入）。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_config_entrypoints_from_url_from_toml() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let addr = std::env::var(ENV_ADDR).unwrap_or_else(|_| "127.0.0.1:6379".to_owned());
@@ -1314,7 +1314,7 @@ async fn live_config_entrypoints_from_url_from_toml() {
 
 /// 重试策略与调用级 deadline：观察器、真实命令行为与零预算 fail-closed。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_retry_policy_and_call_deadline() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let client = RedisClient::connect_from_env().await.unwrap_or_else(|error| {
@@ -1427,10 +1427,10 @@ async fn live_retry_policy_and_call_deadline() {
     .expect("live 用例不得超时");
 }
 
-/// 批量读写：pool/permit/client 的 mget/mset/del_many、11 个结构批量、
+/// 批量读写：pool/permit/client 的 mget/mset/del_many、10 个结构批量、
 /// 三层 `pipe_exec`（含 `TxCmd::get`）与空入参短路。
 #[tokio::test]
-#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量"]
+#[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_batch_io_permit_pool_and_pipe() {
     tokio::time::timeout(LIVE_TIMEOUT, async {
         let pool = RedisPool::connect_from_env().await.unwrap_or_else(|error| {
