@@ -282,10 +282,9 @@ impl RedisConfig {
         let seed = seed.trim();
         if seed.starts_with("redis://") || seed.starts_with("rediss://") {
             use redis::IntoConnectionInfo;
-            let redacted = redact_seed_url(seed);
             let mut info = seed
                 .into_connection_info()
-                .map_err(|_| RedisError::Config(format!("非法节点 URL `{redacted}`")))?;
+                .map_err(|_| RedisError::Config("非法节点 URL".to_owned()))?;
             if self.username.is_some() {
                 info.redis.username = self.username.clone();
             }
