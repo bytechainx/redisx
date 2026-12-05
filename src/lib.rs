@@ -84,7 +84,7 @@ pub use client::RedisClient;
 pub use config::{
     RedisConfig, RedisConfigBuilder, RedisMode, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS, ENV_DB,
     ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_PREFIX, ENV_SENTINEL_MASTER, ENV_TLS,
-    ENV_URL, ENV_USERNAME, ENV_WARMUP,
+    ENV_TLS_CA_FILE, ENV_URL, ENV_USERNAME, ENV_WARMUP,
 };
 pub use error::{RedisError, RedisResult};
 pub use error_map::{map_redis_error, map_redis_result};

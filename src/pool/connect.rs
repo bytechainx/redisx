@@ -13,9 +13,7 @@ use super::connection_manager_config;
 use super::RedisBackend;
 
 pub(super) async fn connect_standalone(config: &RedisConfig) -> RedisResult<RedisBackend> {
-    let info = config.to_connection_info()?;
-    let client = redis::Client::open(info)
-        .map_err(|e| RedisError::Connection(format!("redis 客户端构建失败: {e}")))?;
+    let client = config.build_standalone_client()?;
     let manager_config = connection_manager_config(config);
 
     let conn = timeout(
@@ -42,6 +40,10 @@ pub(super) async fn connect_cluster(config: &RedisConfig) -> RedisResult<RedisBa
     if config.tls() {
         builder = builder.tls(TlsMode::Secure);
     }
+    if let Some(ca_file) = config.tls_ca_file() {
+        let certs = crate::config::load_tls_certificates(ca_file)?;
+        builder = builder.certs(certs);
+    }
     if let Some(password) = config.password_opt() {
         builder = builder.password(password.to_owned());
     }
@@ -62,6 +64,11 @@ pub(super) async fn connect_cluster(config: &RedisConfig) -> RedisResult<RedisBa
 }
 
 pub(super) async fn connect_sentinel(config: &RedisConfig) -> RedisResult<RedisBackend> {
+    if config.tls_ca_file().is_some() {
+        return Err(RedisError::Unsupported(
+            "Sentinel 模式暂不支持自定义 tls_ca_file".to_owned(),
+        ));
+    }
     let master_name = config
         .sentinel_master()
         .ok_or_else(|| RedisError::Config("Sentinel 模式缺少 sentinel_master".to_owned()))?

@@ -41,6 +41,8 @@ pub const ENV_WARMUP: &str = "FOUNDATIONX_REDISX_WARMUP";
 pub const ENV_MAX_IN_FLIGHT: &str = "FOUNDATIONX_REDISX_MAX_IN_FLIGHT";
 /// 阻塞命令默认超时（毫秒）环境变量。
 pub const ENV_BLOCKING_TIMEOUT_MS: &str = "FOUNDATIONX_REDISX_BLOCKING_TIMEOUT_MS";
+/// 自定义 TLS CA 根证书文件路径环境变量（PEM 格式）。
+pub const ENV_TLS_CA_FILE: &str = "FOUNDATIONX_REDISX_TLS_CA_FILE";
 
 /// 部署模式：Standalone / Cluster / Sentinel。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,6 +77,8 @@ pub struct RedisConfig {
     db: i64,
     /// 是否启用 TLS（强制证书校验，拒绝 insecure）。
     tls: bool,
+    /// 自定义 TLS CA 根证书文件路径（PEM 格式；启用时需同时开启 `tls`）。
+    tls_ca_file: Option<String>,
     /// 部署模式。
     mode: RedisMode,
     /// 建连超时。
@@ -109,6 +113,7 @@ impl Default for RedisConfig {
             password: None,
             db: 0,
             tls: false,
+            tls_ca_file: None,
             mode: RedisMode::Standalone,
             connect_timeout: Duration::from_secs(5),
             command_timeout: Duration::from_secs(3),
@@ -141,6 +146,7 @@ impl fmt::Debug for RedisConfig {
             .field("password", &self.password.as_ref().map(|_| "***"))
             .field("db", &self.db)
             .field("tls", &self.tls)
+            .field("tls_ca_file", &self.tls_ca_file)
             .field("mode", &self.mode)
             .field("connect_timeout", &self.connect_timeout)
             .field("command_timeout", &self.command_timeout)
@@ -252,6 +258,14 @@ impl RedisConfig {
                 "max_cluster_redirects 必须 ≥ 1".to_owned(),
             ));
         }
+        if let Some(ca_file) = self.tls_ca_file.as_deref() {
+            if !self.tls {
+                return Err(RedisError::Config(
+                    "配置 tls_ca_file 时必须启用 tls".to_owned(),
+                ));
+            }
+            let _ = load_tls_certificates(ca_file)?;
+        }
         Ok(())
     }
 
@@ -322,6 +336,30 @@ impl RedisConfig {
             },
         })
     }
+}
+
+/// 读取并校验 PEM 格式 CA 根证书文件，返回可直接用于 `redis` TLS 构造的证书结构。
+pub(crate) fn load_tls_certificates(path: &str) -> RedisResult<redis::TlsCertificates> {
+    if path.trim().is_empty() {
+        return Err(RedisError::Config("tls_ca_file 路径不能为空".to_owned()));
+    }
+    let pem = std::fs::read(path)
+        .map_err(|e| RedisError::Config(format!("无法读取 tls_ca_file ({path}): {e}")))?;
+    let text = std::str::from_utf8(&pem)
+        .map_err(|_| RedisError::Config("tls_ca_file 不是有效的 UTF-8 PEM 文件".to_owned()))?;
+    if !text.contains("-----BEGIN CERTIFICATE-----") || !text.contains("-----END CERTIFICATE-----")
+    {
+        return Err(RedisError::Config(
+            "tls_ca_file 未包含有效的 PEM 证书（缺少 CERTIFICATE 块）".to_owned(),
+        ));
+    }
+    let certs = redis::TlsCertificates {
+        client_tls: None,
+        root_cert: Some(pem),
+    };
+    redis::Client::build_with_tls("rediss://127.0.0.1:6379", certs.clone())
+        .map_err(|e| RedisError::Config(format!("tls_ca_file PEM 证书解析失败: {e}")))?;
+    Ok(certs)
 }
 
 #[cfg(test)]
@@ -630,5 +668,119 @@ mod tests {
         let err =
             serde_json::from_str::<RedisConfig>(r#"{"max_in_flight":0}"#).expect_err("zero lanes");
         assert!(err.to_string().contains("max_in_flight"));
+    }
+
+    const TEST_CA_PEM: &str = "\
+-----BEGIN CERTIFICATE-----
+MIIBkDCCATWgAwIBAgIUdv4lR3CFRGVdfpcTuEObdZXcf98wCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSYnl0ZWNoYWlueC10ZXN0LWNhMB4XDTI2MTIwNTEyNDY0MloX
+DTM2MTIwMjEyNDY0MlowHTEbMBkGA1UEAwwSYnl0ZWNoYWlueC10ZXN0LWNhMFkw
+EwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6rxw/s/rmyxDl+9yyBHLA7F5nBsIrY0V
+EG39Hte2aCQKAsr2aUX5uqh7Y43c8mwbLEJbjny4VJmClVUDYJdVxaNTMFEwHQYD
+VR0OBBYEFO014n4L+Z9NaKC7zxSkA4ElxYYfMB8GA1UdIwQYMBaAFO014n4L+Z9N
+aKC7zxSkA4ElxYYfMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIh
+AOAFD8UQmm9vV9CuHsDjcA6fohetoolbRigIelUDc92LAiEA+9GKYw+dkQevIYsU
+R/XOYZsjQk8fEvtmT3yP3xsb8mY=
+-----END CERTIFICATE-----
+";
+
+    fn write_temp_pem(tag: &str, content: &[u8]) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let id = SEQ.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("redisx-{tag}-{}-{id}.pem", std::process::id()));
+        std::fs::write(&path, content).expect("write temp pem");
+        path
+    }
+
+    #[test]
+    fn tls_ca_file_validation_builder_and_debug_redaction() {
+        let ca_path = write_temp_pem("valid-ca", TEST_CA_PEM.as_bytes());
+        let ca_str = ca_path.to_str().expect("utf8 path").to_owned();
+        let secret = secret();
+
+        let cfg = RedisConfig::builder()
+            .addr("redis.example:6380")
+            .tls(true)
+            .tls_ca_file(&ca_str)
+            .password(secret.clone())
+            .build()
+            .expect("valid tls_ca_file");
+        assert_eq!(cfg.tls_ca_file(), Some(ca_str.as_str()));
+        assert!(cfg.build_standalone_client().is_ok());
+
+        let debug = format!("{cfg:?}");
+        assert!(debug.contains("tls_ca_file"), "debug={debug}");
+        assert!(debug.contains(&ca_str), "debug={debug}");
+        assert!(debug.contains("***"), "password must be redacted: {debug}");
+        assert!(!debug.contains(&secret), "leaked password: {debug}");
+
+        let cleared = cfg
+            .clone()
+            .to_builder()
+            .clear_tls_ca_file()
+            .build()
+            .expect("clear");
+        assert!(cleared.tls_ca_file().is_none());
+
+        // 未启用 tls 时拒绝 tls_ca_file
+        let err = RedisConfig::builder()
+            .tls(false)
+            .tls_ca_file(&ca_str)
+            .build()
+            .expect_err("tls_ca_file without tls");
+        assert!(matches!(err, RedisError::Config(_)), "{err}");
+
+        // 空路径拒绝
+        let err = RedisConfig::builder()
+            .tls(true)
+            .tls_ca_file("   ")
+            .build()
+            .expect_err("blank tls_ca_file");
+        assert!(matches!(err, RedisError::Config(_)), "{err}");
+
+        // 不存在的文件拒绝
+        let missing =
+            std::env::temp_dir().join(format!("redisx-missing-{}.pem", std::process::id()));
+        let err = RedisConfig::builder()
+            .tls(true)
+            .tls_ca_file(missing.to_str().expect("path"))
+            .build()
+            .expect_err("missing tls_ca_file");
+        assert!(matches!(err, RedisError::Config(_)), "{err}");
+
+        // 非 PEM 文本拒绝
+        let bad_text = write_temp_pem("bad-text", b"not a certificate");
+        let err = RedisConfig::builder()
+            .tls(true)
+            .tls_ca_file(bad_text.to_str().expect("path"))
+            .build()
+            .expect_err("non-pem tls_ca_file");
+        assert!(matches!(err, RedisError::Config(_)), "{err}");
+
+        // 畸形 DER 拒绝
+        let bad_der = write_temp_pem(
+            "bad-der",
+            b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        );
+        let err = RedisConfig::builder()
+            .tls(true)
+            .tls_ca_file(bad_der.to_str().expect("path"))
+            .build()
+            .expect_err("corrupt der tls_ca_file");
+        assert!(matches!(err, RedisError::Config(_)), "{err}");
+
+        // TOML 支持 tls_ca_file
+        let toml_cfg = RedisConfig::from_toml(&format!(
+            "addr = \"redis.example:6380\"\ntls = true\ntls_ca_file = \"{}\"\n",
+            ca_str.replace('\\', "\\\\")
+        ))
+        .expect("toml tls_ca_file");
+        assert_eq!(toml_cfg.tls_ca_file(), Some(ca_str.as_str()));
+
+        let _ = std::fs::remove_file(&ca_path);
+        let _ = std::fs::remove_file(&bad_text);
+        let _ = std::fs::remove_file(&bad_der);
     }
 }
