@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 当 ACL 拒绝 `SCRIPT LOAD` 或 `EVALSHA` 时，`RedisClient::eval_script` 回退到单条 `EVAL`，允许具有 `EVAL` 权限的账号原子执行脚本。
+
 ## [0.2.0] - 2026-12-03
 
 ### 破坏性变更

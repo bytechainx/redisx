@@ -129,7 +129,7 @@ end
 impl RedisClient {
     /// 执行 Lua 脚本（固定脚本体 + KEYS/ARGV；禁止拼接不可信输入进脚本源）。
     ///
-    /// 驱动侧 `Script` 会缓存 SHA 并优先 `EVALSHA`（固定脚本体 → 稳定 SHA）。
+    /// 优先使用 `EVALSHA`。若 ACL 拒绝 `EVALSHA` 或脚本加载，则用单条 `EVAL` 执行同一脚本。
     ///
     /// # Errors
     ///
@@ -155,7 +155,19 @@ impl RedisClient {
             for arg in &args {
                 invocation.arg(arg.as_slice());
             }
-            map_redis_result(invocation.invoke_async(&mut conn).await)
+            let result = match invocation.invoke_async(&mut conn).await {
+                Err(err) if should_fallback_to_eval(&err) => {
+                    redis::cmd("EVAL")
+                        .arg(&body)
+                        .arg(keys.len())
+                        .arg(&keys)
+                        .arg(&args)
+                        .query_async(&mut conn)
+                        .await
+                }
+                result => result,
+            };
+            map_redis_result(result)
         })
         .await
     }
@@ -468,6 +480,24 @@ impl RedisClient {
     }
 }
 
+fn should_fallback_to_eval(error: &redis::RedisError) -> bool {
+    if error.code() != Some("NOPERM") {
+        return false;
+    }
+    let Some((_, denied)) = error
+        .detail()
+        .and_then(|detail| detail.rsplit_once(" to run the "))
+    else {
+        return false;
+    };
+    let Some((command, _)) = denied.split_once(" command") else {
+        return false;
+    };
+    ["script", "script|load", "evalsha"]
+        .iter()
+        .any(|name| command.trim_matches('\'').eq_ignore_ascii_case(name))
+}
+
 /// 将 Lua 返回的整数语义值解析为 `i64`。
 fn redis_value_as_i64(value: &redis::Value) -> RedisResult<i64> {
     match value {
@@ -530,6 +560,50 @@ mod tests {
 
     fn probe() -> RedisClient {
         RedisPool::test_probe(Arc::new(AtomicUsize::new(0))).client()
+    }
+
+    #[test]
+    fn eval_fallback_requires_noperm_for_script_cache_command() {
+        for (reply, fallback) in [
+            (
+                "NOPERM User binance has no permissions to run the 'script|load' command",
+                true,
+            ),
+            (
+                "NOPERM User binance has no permissions to run the script|load command",
+                true,
+            ),
+            (
+                "NOPERM this user has no permissions to run the 'SCRIPT' command or its subcommand",
+                true,
+            ),
+            (
+                "NOPERM User binance has no permissions to run the 'evalsha' command",
+                true,
+            ),
+            (
+                "NOPERM User script has no permissions to run the 'get' command",
+                false,
+            ),
+            (
+                "NOPERM User binance has no permissions to access a key",
+                false,
+            ),
+            (
+                "NOPERM User binance has no permissions to run the 'eval' command",
+                false,
+            ),
+            (
+                "ERR User binance has no permissions to run the 'evalsha' command",
+                false,
+            ),
+        ] {
+            let error = redis::parse_redis_value(format!("-{reply}\r\n").as_bytes())
+                .expect("解析 RESP 错误回复")
+                .extract_error()
+                .expect_err("服务端错误");
+            assert_eq!(should_fallback_to_eval(&error), fallback, "{reply}");
+        }
     }
 
     #[tokio::test]
