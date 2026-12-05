@@ -27,7 +27,7 @@ use redisx::{
     RedisMode, RedisOperation, RedisPool, RedisPoolStats, RedisPubSub, RedisPubSubMessage,
     RedisResult, RedisRetrySafety, RetryConfig, StreamEntry, TxCmd, ENV_ADDR,
     ENV_BLOCKING_TIMEOUT_MS, ENV_DB, ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD,
-    ENV_PREFIX, ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL, ENV_USERNAME, ENV_WARMUP,
+    ENV_PREFIX, ENV_SENTINEL_MASTER, ENV_TLS, ENV_TLS_CA_FILE, ENV_URL, ENV_USERNAME, ENV_WARMUP,
 };
 
 const E2E_MANIFEST: &[(&str, &str)] = &[
@@ -137,12 +137,18 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisClient::with_call_deadline"),
     ("fn", "RedisClient::with_retry"),
     ("fn", "RedisClient::eval_script"),
+    ("fn", "RedisClient::eval_script_string"),
+    ("fn", "RedisClient::eval_script_strings"),
     ("fn", "RedisClient::eval_sha"),
+    ("fn", "RedisClient::eval_sha_string"),
+    ("fn", "RedisClient::eval_sha_strings"),
     ("fn", "RedisClient::lock_acquire"),
     ("fn", "RedisClient::lock_extend"),
     ("fn", "RedisClient::lock_release"),
     ("fn", "RedisClient::pipeline_set"),
     ("fn", "RedisClient::script_load_and_eval"),
+    ("fn", "RedisClient::script_load_and_eval_string"),
+    ("fn", "RedisClient::script_load_and_eval_strings"),
     ("fn", "RedisClient::multi_exec"),
     ("fn", "RedisClient::multi_set"),
     ("fn", "RedisClient::pipe_exec"),
@@ -173,6 +179,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisConfig::sentinel_master"),
     ("fn", "RedisConfig::tcp_keepalive"),
     ("fn", "RedisConfig::tls"),
+    ("fn", "RedisConfig::tls_ca_file"),
     ("fn", "RedisConfig::username"),
     ("fn", "RedisConfig::warmup_count"),
     ("fn", "RedisConfig::builder"),
@@ -189,6 +196,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisConfigBuilder::clear_password"),
     ("fn", "RedisConfigBuilder::clear_sentinel_master"),
     ("fn", "RedisConfigBuilder::clear_tcp_keepalive"),
+    ("fn", "RedisConfigBuilder::clear_tls_ca_file"),
     ("fn", "RedisConfigBuilder::clear_username"),
     ("fn", "RedisConfigBuilder::client_name"),
     ("fn", "RedisConfigBuilder::command_lanes"),
@@ -205,6 +213,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "RedisConfigBuilder::sentinel_master"),
     ("fn", "RedisConfigBuilder::tcp_keepalive"),
     ("fn", "RedisConfigBuilder::tls"),
+    ("fn", "RedisConfigBuilder::tls_ca_file"),
     ("fn", "RedisConfigBuilder::username"),
     ("fn", "RedisConfigBuilder::warmup_count"),
     ("type", "RedisHealth"),
@@ -312,6 +321,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("const", "ENV_PREFIX"),
     ("const", "ENV_SENTINEL_MASTER"),
     ("const", "ENV_TLS"),
+    ("const", "ENV_TLS_CA_FILE"),
     ("const", "ENV_URL"),
     ("const", "ENV_USERNAME"),
     ("const", "ENV_WARMUP"),
@@ -389,6 +399,7 @@ fn phase_constants() {
         ("ENV_PASSWORD", ENV_PASSWORD),
         ("ENV_DB", ENV_DB),
         ("ENV_TLS", ENV_TLS),
+        ("ENV_TLS_CA_FILE", ENV_TLS_CA_FILE),
         ("ENV_MODE", ENV_MODE),
         ("ENV_NODES", ENV_NODES),
         ("ENV_SENTINEL_MASTER", ENV_SENTINEL_MASTER),
@@ -674,6 +685,8 @@ max_in_flight = 2
         .clear_username()
         .db(0)
         .tls(false)
+        .tls_ca_file("/tmp/nonexistent-ca.pem")
+        .clear_tls_ca_file()
         .mode(RedisMode::Standalone)
         .nodes(Vec::<String>::new())
         .sentinel_master("m")
@@ -701,6 +714,8 @@ max_in_flight = 2
     hit("fn", "RedisConfigBuilder::clear_username");
     hit("fn", "RedisConfigBuilder::db");
     hit("fn", "RedisConfigBuilder::tls");
+    hit("fn", "RedisConfigBuilder::tls_ca_file");
+    hit("fn", "RedisConfigBuilder::clear_tls_ca_file");
     hit("fn", "RedisConfigBuilder::mode");
     hit("fn", "RedisConfigBuilder::nodes");
     hit("fn", "RedisConfigBuilder::sentinel_master");
@@ -723,6 +738,7 @@ max_in_flight = 2
     let _ = built.username();
     let _ = built.db();
     let _ = built.tls();
+    let _ = built.tls_ca_file();
     let _ = built.mode();
     let _ = built.nodes();
     let _ = built.sentinel_master();
@@ -743,6 +759,7 @@ max_in_flight = 2
     hit("fn", "RedisConfig::username");
     hit("fn", "RedisConfig::db");
     hit("fn", "RedisConfig::tls");
+    hit("fn", "RedisConfig::tls_ca_file");
     hit("fn", "RedisConfig::mode");
     hit("fn", "RedisConfig::nodes");
     hit("fn", "RedisConfig::sentinel_master");
@@ -1364,6 +1381,52 @@ async fn e2e_live_full_journey() {
     let again = client.eval_sha(&sha, &[], &[]).await.expect("eval_sha");
     hit("fn", "RedisClient::eval_sha");
     assert!(matches!(again, redis::Value::Int(1)));
+    assert_eq!(
+        client
+            .eval_script_string("return 'ok'", &[], &[])
+            .await
+            .expect("eval_script_string")
+            .as_deref(),
+        Some("ok")
+    );
+    hit("fn", "RedisClient::eval_script_string");
+    assert_eq!(
+        client
+            .eval_script_strings("return {'a', 1}", &[], &[])
+            .await
+            .expect("eval_script_strings"),
+        vec!["a".to_owned(), "1".to_owned()]
+    );
+    hit("fn", "RedisClient::eval_script_strings");
+    let (sha_s, val_s) = client
+        .script_load_and_eval_string("return 's'", &[], &[])
+        .await
+        .expect("script_load_and_eval_string");
+    hit("fn", "RedisClient::script_load_and_eval_string");
+    assert_eq!(val_s.as_deref(), Some("s"));
+    let (sha_v, val_v) = client
+        .script_load_and_eval_strings("return {'x', 'y'}", &[], &[])
+        .await
+        .expect("script_load_and_eval_strings");
+    hit("fn", "RedisClient::script_load_and_eval_strings");
+    assert_eq!(val_v, vec!["x".to_owned(), "y".to_owned()]);
+    assert_eq!(
+        client
+            .eval_sha_string(&sha_s, &[], &[])
+            .await
+            .expect("eval_sha_string")
+            .as_deref(),
+        Some("s")
+    );
+    hit("fn", "RedisClient::eval_sha_string");
+    assert_eq!(
+        client
+            .eval_sha_strings(&sha_v, &[], &[])
+            .await
+            .expect("eval_sha_strings"),
+        vec!["x".to_owned(), "y".to_owned()]
+    );
+    hit("fn", "RedisClient::eval_sha_strings");
 
     let lock = client
         .lock_acquire(&lockk, Duration::from_secs(15))

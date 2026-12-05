@@ -191,6 +191,70 @@ impl RedisClient {
         Ok((sha, value))
     }
 
+    /// 执行 Lua 脚本并将返回值转换为可选 UTF-8 字符串（`Nil` → `Ok(None)`）。
+    ///
+    /// 支持 `Nil`、`SimpleString`、`BulkString`、`Int` 与 `Okay`；下游无需直接依赖 `redis` crate。
+    ///
+    /// # Errors
+    ///
+    /// 脚本体为空返回 [`RedisError::Config`]；非标量字符串或非 UTF-8 返回错误；其余为连接/协议/超时错误。
+    pub async fn eval_script_string(
+        &self,
+        script: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<Option<String>> {
+        let value = self.eval_script(script, keys, args).await?;
+        redis_value_as_optional_string(&value)
+    }
+
+    /// 执行 Lua 脚本并将返回值转换为字符串数组。
+    ///
+    /// 支持 `Nil`（空 `Vec`）、`Array`（元素为标量字符串/整数）以及单个标量值。
+    ///
+    /// # Errors
+    ///
+    /// 脚本体为空返回 [`RedisError::Config`]；元素非标量或非 UTF-8 返回错误；其余为连接/协议/超时错误。
+    pub async fn eval_script_strings(
+        &self,
+        script: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<Vec<String>> {
+        let value = self.eval_script(script, keys, args).await?;
+        redis_value_as_strings(&value)
+    }
+
+    /// 先 `SCRIPT LOAD` 再按 SHA 调用，并将返回值转换为可选 UTF-8 字符串，返回 `(sha, value)`。
+    ///
+    /// # Errors
+    ///
+    /// 脚本体为空返回 [`RedisError::Config`]；类型转换失败或连接/协议/超时错误返回对应错误。
+    pub async fn script_load_and_eval_string(
+        &self,
+        script: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<(String, Option<String>)> {
+        let (sha, value) = self.script_load_and_eval(script, keys, args).await?;
+        Ok((sha, redis_value_as_optional_string(&value)?))
+    }
+
+    /// 先 `SCRIPT LOAD` 再按 SHA 调用，并将返回值转换为字符串数组，返回 `(sha, values)`。
+    ///
+    /// # Errors
+    ///
+    /// 脚本体为空返回 [`RedisError::Config`]；类型转换失败或连接/协议/超时错误返回对应错误。
+    pub async fn script_load_and_eval_strings(
+        &self,
+        script: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<(String, Vec<String>)> {
+        let (sha, value) = self.script_load_and_eval(script, keys, args).await?;
+        Ok((sha, redis_value_as_strings(&value)?))
+    }
+
     /// `EVALSHA`：仅接受已加载的 SHA；脚本不存在 → [`RedisError::Missing`]。
     ///
     /// # Errors
@@ -220,6 +284,36 @@ impl RedisClient {
             map_redis_result(cmd.query_async(&mut conn).await)
         })
         .await
+    }
+
+    /// `EVALSHA` 并将返回值转换为可选 UTF-8 字符串（`Nil` → `Ok(None)`）。
+    ///
+    /// # Errors
+    ///
+    /// SHA 为空返回 [`RedisError::Config`]；脚本未加载返回 [`RedisError::Missing`]；类型转换失败返回对应错误。
+    pub async fn eval_sha_string(
+        &self,
+        sha: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<Option<String>> {
+        let value = self.eval_sha(sha, keys, args).await?;
+        redis_value_as_optional_string(&value)
+    }
+
+    /// `EVALSHA` 并将返回值转换为字符串数组。
+    ///
+    /// # Errors
+    ///
+    /// SHA 为空返回 [`RedisError::Config`]；脚本未加载返回 [`RedisError::Missing`]；类型转换失败返回对应错误。
+    pub async fn eval_sha_strings(
+        &self,
+        sha: &str,
+        keys: &[&str],
+        args: &[&[u8]],
+    ) -> RedisResult<Vec<String>> {
+        let value = self.eval_sha(sha, keys, args).await?;
+        redis_value_as_strings(&value)
     }
 
     /// 管道批量 `SET`（可选统一 TTL）；单次网络往返，按 `MULTI/EXEC` 执行。
@@ -393,6 +487,40 @@ fn redis_value_as_i64(value: &redis::Value) -> RedisResult<i64> {
     }
 }
 
+/// 将单个 Lua 标量返回值解析为 UTF-8 `String`。
+fn redis_value_as_scalar_string(value: &redis::Value) -> RedisResult<String> {
+    match value {
+        redis::Value::SimpleString(text) => Ok(text.clone()),
+        redis::Value::BulkString(bytes) => {
+            std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| {
+                RedisError::Serialization("redis Lua 返回值非有效 UTF-8 字符串".to_owned())
+            })
+        }
+        redis::Value::Int(number) => Ok(number.to_string()),
+        redis::Value::Okay => Ok("OK".to_owned()),
+        _ => Err(RedisError::Internal(
+            "redis Lua 返回了非标量字符串类型".to_owned(),
+        )),
+    }
+}
+
+/// 将 Lua 返回值解析为 `Option<String>`（`Nil` → `Ok(None)`）。
+fn redis_value_as_optional_string(value: &redis::Value) -> RedisResult<Option<String>> {
+    match value {
+        redis::Value::Nil => Ok(None),
+        other => redis_value_as_scalar_string(other).map(Some),
+    }
+}
+
+/// 将 Lua 返回值解析为 `Vec<String>`（支持 `Nil`、标量与标量数组）。
+fn redis_value_as_strings(value: &redis::Value) -> RedisResult<Vec<String>> {
+    match value {
+        redis::Value::Nil => Ok(Vec::new()),
+        redis::Value::Array(items) => items.iter().map(redis_value_as_scalar_string).collect(),
+        other => Ok(vec![redis_value_as_scalar_string(other)?]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -558,6 +686,108 @@ mod tests {
         assert!(redis_value_as_i64(&redis::Value::BulkString(b"not-int".to_vec())).is_err());
         assert!(redis_value_as_i64(&redis::Value::SimpleString("x".into())).is_err());
         assert!(redis_value_as_i64(&redis::Value::Array(vec![])).is_err());
+    }
+
+    #[test]
+    fn lua_typed_string_conversion_matrix() {
+        assert_eq!(
+            redis_value_as_optional_string(&redis::Value::Nil).expect("nil"),
+            None
+        );
+        assert_eq!(
+            redis_value_as_optional_string(&redis::Value::SimpleString("hello".into()))
+                .expect("simple"),
+            Some("hello".to_owned())
+        );
+        assert_eq!(
+            redis_value_as_optional_string(&redis::Value::BulkString(b"world".to_vec()))
+                .expect("bulk"),
+            Some("world".to_owned())
+        );
+        assert_eq!(
+            redis_value_as_optional_string(&redis::Value::Int(-7)).expect("int"),
+            Some("-7".to_owned())
+        );
+        assert_eq!(
+            redis_value_as_optional_string(&redis::Value::Okay).expect("okay"),
+            Some("OK".to_owned())
+        );
+        assert!(matches!(
+            redis_value_as_optional_string(&redis::Value::BulkString(vec![0xff, 0xfe])),
+            Err(RedisError::Serialization(_))
+        ));
+        assert!(matches!(
+            redis_value_as_optional_string(&redis::Value::Array(vec![])),
+            Err(RedisError::Internal(_))
+        ));
+
+        assert!(redis_value_as_strings(&redis::Value::Nil)
+            .expect("nil array")
+            .is_empty());
+        assert!(redis_value_as_strings(&redis::Value::Array(vec![]))
+            .expect("empty array")
+            .is_empty());
+        assert_eq!(
+            redis_value_as_strings(&redis::Value::Int(42)).expect("scalar int"),
+            vec!["42".to_owned()]
+        );
+        assert_eq!(
+            redis_value_as_strings(&redis::Value::Array(vec![
+                redis::Value::SimpleString("ok".into()),
+                redis::Value::BulkString(b"val".to_vec()),
+                redis::Value::Int(0),
+                redis::Value::Okay,
+            ]))
+            .expect("mixed array"),
+            vec![
+                "ok".to_owned(),
+                "val".to_owned(),
+                "0".to_owned(),
+                "OK".to_owned()
+            ]
+        );
+        assert!(redis_value_as_strings(&redis::Value::Array(vec![redis::Value::Nil])).is_err());
+        assert!(
+            redis_value_as_strings(&redis::Value::Array(vec![redis::Value::Array(vec![])]))
+                .is_err()
+        );
+        assert!(matches!(
+            redis_value_as_strings(&redis::Value::Array(vec![redis::Value::BulkString(vec![
+                0xff
+            ])])),
+            Err(RedisError::Serialization(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn typed_lua_wrappers_validate_inputs_before_driver() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let client = RedisPool::test_probe(calls.clone()).client();
+        assert!(matches!(
+            client.eval_script_string("  ", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert!(matches!(
+            client.eval_script_strings("", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert!(matches!(
+            client.script_load_and_eval_string(" ", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert!(matches!(
+            client.script_load_and_eval_strings("", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert!(matches!(
+            client.eval_sha_string("", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert!(matches!(
+            client.eval_sha_strings("  ", &[], &[]).await,
+            Err(RedisError::Config(_))
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]

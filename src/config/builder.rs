@@ -10,8 +10,8 @@ use crate::error::{RedisError, RedisResult};
 use super::parse::{env_nonempty, parse_bool, parse_mode, split_nodes, url_has_insecure_param};
 use super::{
     RedisConfig, RedisConfigWire, RedisMode, ENV_ADDR, ENV_BLOCKING_TIMEOUT_MS, ENV_DB,
-    ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS, ENV_URL,
-    ENV_USERNAME, ENV_WARMUP,
+    ENV_MAX_IN_FLIGHT, ENV_MODE, ENV_NODES, ENV_PASSWORD, ENV_SENTINEL_MASTER, ENV_TLS,
+    ENV_TLS_CA_FILE, ENV_URL, ENV_USERNAME, ENV_WARMUP,
 };
 
 impl RedisConfig {
@@ -149,6 +149,9 @@ impl RedisConfig {
         if let Some(tls) = env_nonempty(ENV_TLS) {
             builder = builder.tls(parse_bool(&tls)?);
         }
+        if let Some(ca_file) = env_nonempty(ENV_TLS_CA_FILE) {
+            builder = builder.tls_ca_file(ca_file);
+        }
         if let Some(mode) = env_nonempty(ENV_MODE) {
             builder = builder.mode(parse_mode(&mode)?);
         }
@@ -267,6 +270,20 @@ impl RedisConfigBuilder {
     #[must_use]
     pub fn tls(mut self, tls: bool) -> Self {
         self.inner.tls = tls;
+        self
+    }
+
+    /// 设置自定义 TLS CA 根证书文件路径（PEM 格式；需同时开启 `tls`）。
+    #[must_use]
+    pub fn tls_ca_file(mut self, path: impl Into<String>) -> Self {
+        self.inner.tls_ca_file = Some(path.into());
+        self
+    }
+
+    /// 清除自定义 TLS CA 根证书文件路径。
+    #[must_use]
+    pub fn clear_tls_ca_file(mut self) -> Self {
+        self.inner.tls_ca_file = None;
         self
     }
 

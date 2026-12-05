@@ -67,9 +67,8 @@ impl RedisPubSub {
         channels: impl IntoIterator<Item = String>,
     ) -> RedisResult<Self> {
         let endpoint = cfg.display_endpoint();
-        let info = pubsub_connection_info(&cfg)?;
-        let client = redis::Client::open(info)
-            .map_err(|e| RedisError::Connection(format!("redis PubSub 客户端创建失败: {e}")))?;
+        let _ = pubsub_connection_info(&cfg)?;
+        let client = cfg.build_standalone_client()?;
 
         let manager_config = redis::aio::ConnectionManagerConfig::new()
             .set_connection_timeout(cfg.connect_timeout())
