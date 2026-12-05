@@ -1,9 +1,9 @@
 # GitLab CI — redisx（特性 034：中央模板接入）
-# fmt/clippy/test/doc 由 xhyperium/workspace 模板 governance-v2.0.1 提供；
+# fmt/clippy/test/doc 由 xhyperium/workspace 模板 governance-v2.0.2 提供；
 # 其余 job 保留本仓自有定义。模板版本 pin tag，升级走 MR 改 ref。
 include:
   - project: "xhyperium/workspace"
-    ref: "fafa2c68a1171db616ce763d7f7b7c989070d0e4"
+    ref: "governance-v2.0.2"
     file:
       - "/.gitlab/ci/templates/governance.yml"
       - "/.gitlab/ci/templates/rust.yml"
