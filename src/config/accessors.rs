@@ -42,6 +42,12 @@ impl RedisConfig {
         self.tls
     }
 
+    /// 自定义 TLS CA 根证书文件路径（PEM 格式）。
+    #[must_use]
+    pub fn tls_ca_file(&self) -> Option<&str> {
+        self.tls_ca_file.as_deref()
+    }
+
     /// 部署模式。
     #[must_use]
     pub fn mode(&self) -> RedisMode {
@@ -180,6 +186,19 @@ impl RedisConfig {
                 protocol: Default::default(),
             },
         })
+    }
+
+    /// 按当前配置构建 Standalone `redis::Client`（若配置 `tls_ca_file` 则注入自定义 CA）。
+    pub(crate) fn build_standalone_client(&self) -> RedisResult<redis::Client> {
+        let info = self.to_connection_info()?;
+        if let Some(ca_file) = self.tls_ca_file.as_deref() {
+            let certs = super::load_tls_certificates(ca_file)?;
+            redis::Client::build_with_tls(info, certs)
+                .map_err(|e| RedisError::Connection(format!("redis 客户端构建失败: {e}")))
+        } else {
+            redis::Client::open(info)
+                .map_err(|e| RedisError::Connection(format!("redis 客户端构建失败: {e}")))
+        }
     }
 
     /// 解析种子列表：`nodes` 非空则用之，否则回退 `addr`。

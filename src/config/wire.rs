@@ -52,6 +52,7 @@ pub(super) struct RedisConfigWire {
     password: Option<String>,
     db: Option<i64>,
     tls: Option<bool>,
+    tls_ca_file: Option<String>,
     mode: Option<String>,
     connect_timeout_ms: Option<u64>,
     command_timeout_ms: Option<u64>,
@@ -130,6 +131,9 @@ impl RedisConfig {
         }
         if let Some(tls) = wire.tls {
             self.tls = tls;
+        }
+        if let Some(ca_file) = wire.tls_ca_file.as_ref() {
+            self.tls_ca_file = Some(ca_file.clone());
         }
         if let Some(mode) = wire.mode.as_ref().filter(|v| !v.trim().is_empty()) {
             self.mode = parse_mode(mode)?;

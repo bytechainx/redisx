@@ -28,20 +28,24 @@ allow = [
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
-    "0BSD",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "CDLA-Permissive-2.0",
     "ISC",
     "Unicode-3.0",
     "Unlicense",
-    "Zlib",
 ]
 confidence-threshold = 0.8
 
 [bans]
 multiple-versions = "warn"
 wildcards = "warn"
+skip = [
+    # tracing-attributes 0.1.31 需要 syn 2，async-trait 0.1.92 需要 syn 3。
+    { name = "syn", version = "=2.0.119" },
+    # ring 0.17.14 需要 windows-sys 0.52，tokio 和 mio 需要 0.61。
+    { name = "windows-sys", version = "=0.52.0" },
+]
 
 [sources]
 unknown-registry = "deny"
