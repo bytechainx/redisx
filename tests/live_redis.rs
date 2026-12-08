@@ -47,7 +47,7 @@ use futures_util::{FutureExt, StreamExt};
 use redisx::{
     generate_lock_token, lock_token_matches, RedisAtomicity, RedisClient, RedisConfig, RedisError,
     RedisOperation, RedisPool, RedisPubSub, RedisRetrySafety, RetryConfig, TxCmd, ENV_ADDR, ENV_DB,
-    ENV_PASSWORD, ENV_PREFIX, ENV_TLS, ENV_URL, ENV_USERNAME,
+    ENV_PASSWORD, ENV_PREFIX, ENV_TLS, ENV_TLS_CA_FILE, ENV_URL, ENV_USERNAME,
 };
 
 /// live 用例整体超时上限（含建连、往返与清理）。
@@ -259,7 +259,16 @@ async fn live_kv_roundtrip_ttl_and_cleanup() {
             assert!(matches!(err, RedisError::Config(_)));
 
             // 客户端观察器与便捷探活。
-            assert!(client.endpoint().starts_with("redis://"));
+            let expected_scheme = if client.config().tls() {
+                "rediss://"
+            } else {
+                "redis://"
+            };
+            assert!(
+                client.endpoint().starts_with(expected_scheme),
+                "endpoint 前缀应与 TLS 配置一致: expected={expected_scheme}, actual={}",
+                client.endpoint()
+            );
             assert_eq!(client.config().mode(), redisx::RedisMode::Standalone);
             assert!(client.pool().liveness());
             client.ping().await.expect("client ping 应成功");
@@ -1213,10 +1222,16 @@ async fn live_config_entrypoints_from_url_from_toml() {
             .and_then(|value| value.parse().ok())
             .unwrap_or(0);
         let tls = std::env::var(ENV_TLS)
-            .map(|value| value == "true" || value == "1")
-            .unwrap_or(false);
+            .ok()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .is_some_and(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"));
+        let tls_ca_file = std::env::var(ENV_TLS_CA_FILE)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
 
-        // from_url：由环境变量拼 URL（百分号编码凭据），connect_url 建池。
+        // from_url：由环境变量拼 URL（百分号编码凭据）。
+        // 未指定自定义 CA 时直接走 connect_url；指定了私有 CA 时经 from_url + to_builder 注入 CA。
         let scheme = if tls { "rediss" } else { "redis" };
         let userinfo = if password.is_empty() {
             if username.is_empty() {
@@ -1232,15 +1247,33 @@ async fn live_config_entrypoints_from_url_from_toml() {
             )
         };
         let url = format!("{scheme}://{userinfo}{addr}/{db}");
-        let client = RedisClient::connect_url(&url)
-            .await
-            .unwrap_or_else(|error| panic!("connect_url 建池失败（URL 不回显凭据）: {error}"));
+        let client = if let Some(ca_file) = tls_ca_file.as_deref() {
+            let url_cfg = RedisConfig::from_url(&url)
+                .unwrap_or_else(|error| panic!("from_url 解析失败（URL 不回显凭据）: {error}"))
+                .to_builder()
+                .tls_ca_file(ca_file)
+                .build()
+                .expect("注入 tls_ca_file 后配置应合法");
+            RedisClient::connect(url_cfg)
+                .await
+                .unwrap_or_else(|error| panic!("from_url + CA 建池失败: {error}"))
+        } else {
+            RedisClient::connect_url(&url)
+                .await
+                .unwrap_or_else(|error| panic!("connect_url 建池失败（URL 不回显凭据）: {error}"))
+        };
 
         // from_toml：字段与 ENV 语义一一对应；密码只能经 builder 注入。
-        let toml_text = format!("addr = \"{addr}\"\nusername = \"{username}\"\ndb = {db}\n");
+        let mut toml_text =
+            format!("addr = \"{addr}\"\nusername = \"{username}\"\ndb = {db}\ntls = {tls}\n");
+        if let Some(ca_file) = tls_ca_file.as_deref() {
+            toml_text.push_str(&format!("tls_ca_file = \"{ca_file}\"\n"));
+        }
         let cfg = RedisConfig::from_toml(&toml_text).expect("from_toml 应成功");
         assert_eq!(cfg.addr(), addr);
         assert_eq!(cfg.db(), db);
+        assert_eq!(cfg.tls(), tls);
+        assert_eq!(cfg.tls_ca_file(), tls_ca_file.as_deref());
         assert_eq!(cfg.mode(), redisx::RedisMode::Standalone);
         let cfg = cfg
             .to_builder()
