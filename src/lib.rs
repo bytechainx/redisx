@@ -30,6 +30,8 @@
 //! - 锁与脚本：[`RedisLock`]、[`generate_lock_token`]。
 //! - Streams：[`StreamEntry`]。
 //! - 事务：[`TxCmd`]。
+//! - 保序字节编码：[`lex_order`]（[`encode_i64_lex`] / [`decode_i64_lex`] /
+//!   [`encode_i128_lex`] / [`decode_i128_lex`] / [`encode_lex_member`] / [`decode_lex_member`]）。
 //! - 重试：[`RetryConfig`]、[`with_retry`]，以及重试安全分类
 //!   [`RedisOperation`] / [`RedisRetrySafety`] / [`RedisAtomicity`]。
 //! - 错误：[`RedisError`]（`is_retryable`）、[`RedisResult`]、[`map_redis_error`]、
@@ -70,6 +72,7 @@ mod config;
 mod error;
 mod error_map;
 mod ext;
+pub mod lex_order;
 mod pool;
 mod resilience;
 mod streams;
@@ -89,6 +92,10 @@ pub use config::{
 pub use error::{RedisError, RedisResult};
 pub use error_map::{map_redis_error, map_redis_result};
 pub use ext::{generate_lock_token, lock_token_matches, RedisLock};
+pub use lex_order::{
+    decode_i128_lex, decode_i64_lex, decode_lex_member, encode_i128_lex, encode_i64_lex,
+    encode_lex_member,
+};
 pub use pool::{RedisHealth, RedisMetricsSnapshot, RedisPool, RedisPoolPermit, RedisPoolStats};
 pub use resilience::{with_retry, RedisAtomicity, RedisOperation, RedisRetrySafety, RetryConfig};
 pub use streams::StreamEntry;
