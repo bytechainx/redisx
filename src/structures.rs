@@ -480,7 +480,7 @@ mod tests {
     #[tokio::test]
     async fn empty_hdel_short_circuits() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         assert_eq!(client.hdel("k", &[]).await.expect("空 fields"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
@@ -488,7 +488,7 @@ mod tests {
     #[tokio::test]
     async fn structure_commands_enter_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         let err = client
             .hset("k", "f", b"v".to_vec())
             .await
@@ -545,28 +545,25 @@ mod tests {
     #[tokio::test]
     async fn empty_batch_structure_ops_short_circuit() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
-        assert!(client
-            .hget_multi("k", &[])
-            .await
-            .expect("空 HMGET")
-            .is_empty());
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
+        assert_eq!(
+            client.hget_multi("k", &[]).await.expect("空 HMGET"),
+            Vec::<Option<Vec<u8>>>::new()
+        );
         assert_eq!(client.hset_multi("k", &[]).await.expect("空 HSET"), 0);
         assert_eq!(client.lpush_multi("k", &[]).await.expect("空 LPUSH"), 0);
         assert_eq!(client.rpush_multi("k", &[]).await.expect("空 RPUSH"), 0);
         assert_eq!(client.sadd_multi("k", &[]).await.expect("空 SADD"), 0);
         assert_eq!(client.srem_multi("k", &[]).await.expect("空 SREM"), 0);
-        assert!(client
-            .smismember("k", &[])
-            .await
-            .expect("空 SMISMEMBER")
-            .is_empty());
+        assert_eq!(
+            client.smismember("k", &[]).await.expect("空 SMISMEMBER"),
+            Vec::<bool>::new()
+        );
         assert_eq!(client.zadd_multi("k", &[]).await.expect("空 ZADD"), 0);
-        assert!(client
-            .zmscore("k", &[])
-            .await
-            .expect("空 ZMSCORE")
-            .is_empty());
+        assert_eq!(
+            client.zmscore("k", &[]).await.expect("空 ZMSCORE"),
+            Vec::<Option<f64>>::new()
+        );
         assert_eq!(client.zrem_multi("k", &[]).await.expect("空 ZREM"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0, "空入参不得触达 driver");
     }

@@ -81,7 +81,7 @@ impl ConnectionLike for RedisBackend {
     }
 }
 
-/// 由 [`RedisConfig`] 构造 ConnectionManager 的重连/超时参数（可单测）。
+/// 由 [`RedisConfig`] 构造 `ConnectionManager` 的重连/超时参数（可单测）。
 pub(crate) fn connection_manager_config(
     config: &RedisConfig,
 ) -> redis::aio::ConnectionManagerConfig {

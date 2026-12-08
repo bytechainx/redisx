@@ -255,16 +255,16 @@ mod tests {
 
     #[test]
     fn stream_entry_points_are_named_on_type() {
-        fn _message_stream(
+        fn assert_message_stream(
             _: fn(RedisPubSub) -> RedisResult<BoxStream<'static, RedisPubSubMessage>>,
         ) {
         }
-        fn _result_stream(
+        fn assert_result_stream(
             _: fn(RedisPubSub) -> RedisResult<BoxStream<'static, RedisResult<RedisPubSubMessage>>>,
         ) {
         }
-        _message_stream(RedisPubSub::into_message_stream);
-        _result_stream(RedisPubSub::into_result_message_stream);
+        assert_message_stream(RedisPubSub::into_message_stream);
+        assert_result_stream(RedisPubSub::into_result_message_stream);
     }
 
     #[tokio::test]

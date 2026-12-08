@@ -60,7 +60,8 @@
         clippy::unwrap_used,
         clippy::expect_used,
         clippy::panic,
-        clippy::unreachable
+        clippy::unreachable,
+        reason = "单元测试允许断言失败与 panic 路径验证"
     )
 )]
 #![forbid(unsafe_code)]

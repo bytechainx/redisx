@@ -2,21 +2,22 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! AIDD 对抗 / 边界用例（特性 002）。
 //!
 //! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
 //! 全部离线，不依赖真实 Redis。
-//!
-//! // AIDD: toml_plaintext_password_is_rejected_and_not_leaked | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据只经 env/builder 注入、错误不回显配置原文 | 结论=保留
-//! // AIDD: insecure_tls_and_unix_socket_rejected | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 拒绝 insecure TLS / Unix socket | 结论=保留
-//! // AIDD: node_url_credentials_redacted_in_error | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误信息不回显凭据 | 结论=保留
-//! // AIDD: lock_token_uniqueness_and_constant_time_compare | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 锁令牌常时比较、不误删他人锁 | 结论=保留
-//! // AIDD: pipeline_ttl_zero_rejected_and_empty_noop | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 阻塞点超时/参数校验 | 结论=保留
-//! // AIDD: retry_safety_blocks_side_effect_commands | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 非幂等命令永不自动重试 | 结论=保留
-//! // AIDD: close_is_idempotent_and_rejects_after | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 close(timeout) 优雅排空且拒绝新请求 | 结论=保留
-//! // AIDD: weird_keys_do_not_panic_without_connection | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 不可信输入不得 panic | 结论=保留
+
+// AIDD: toml_plaintext_password_is_rejected_and_not_leaked | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据只经 env/builder 注入、错误不回显配置原文 | 结论=保留
+// AIDD: insecure_tls_and_unix_socket_rejected | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 拒绝 insecure TLS / Unix socket | 结论=保留
+// AIDD: node_url_credentials_redacted_in_error | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误信息不回显凭据 | 结论=保留
+// AIDD: lock_token_uniqueness_and_constant_time_compare | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 锁令牌常时比较、不误删他人锁 | 结论=保留
+// AIDD: pipeline_ttl_zero_rejected_and_empty_noop | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 阻塞点超时/参数校验 | 结论=保留
+// AIDD: retry_safety_blocks_side_effect_commands | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 非幂等命令永不自动重试 | 结论=保留
+// AIDD: close_is_idempotent_and_rejects_after | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 close(timeout) 优雅排空且拒绝新请求 | 结论=保留
+// AIDD: weird_keys_do_not_panic_without_connection | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 不可信输入不得 panic | 结论=保留
 
 use std::time::Duration;
 

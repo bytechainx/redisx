@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! E2E（redisx）：离线 fail-closed + 真连公开面全程。
 //!
@@ -343,7 +344,7 @@ mod cover {
         EXECUTED.get_or_init(|| Mutex::new(BTreeSet::new()))
     }
 
-    pub fn hit(kind: &'static str, id: &'static str) {
+    pub(super) fn hit(kind: &'static str, id: &'static str) {
         assert!(
             super::E2E_MANIFEST
                 .iter()
@@ -353,7 +354,7 @@ mod cover {
         log().lock().expect("覆盖登记表锁中毒").insert((kind, id));
     }
 
-    pub fn executed() -> BTreeSet<(&'static str, &'static str)> {
+    pub(super) fn executed() -> BTreeSet<(&'static str, &'static str)> {
         log().lock().expect("覆盖登记表锁中毒").clone()
     }
 }
@@ -411,8 +412,8 @@ fn phase_constants() {
         hit("const", id);
         assert!(!value.is_empty(), "{id}");
     }
-    assert_eq!(ENV_PREFIX, "FOUNDATIONX_REDISX_");
-    assert_eq!(ENV_URL, "REDIS_URL");
+    assert_eq!(ENV_PREFIX, "FOUNDATIONX_REDISX_", "环境变量前缀应匹配规范");
+    assert_eq!(ENV_URL, "REDIS_URL", "URL 环境变量名应为 REDIS_URL");
 }
 
 fn phase_value_types() {
@@ -477,21 +478,21 @@ fn phase_value_types() {
     hit("variant", "TxCmd::Set");
     hit("fn", "TxCmd::command_name");
     hit("fn", "TxCmd::key");
-    assert_eq!(set.command_name(), "SET");
-    assert_eq!(set.key(), "k");
+    assert_eq!(set.command_name(), "SET", "SET 命令名应为 SET");
+    assert_eq!(set.key(), "k", "SET 命令 key 应为 k");
     let del = TxCmd::del("k");
     hit("fn", "TxCmd::del");
     hit("variant", "TxCmd::Del");
-    assert_eq!(del.command_name(), "DEL");
+    assert_eq!(del.command_name(), "DEL", "DEL 命令名应为 DEL");
     let incr = TxCmd::incr("k");
     hit("fn", "TxCmd::incr");
     hit("variant", "TxCmd::Incr");
-    assert_eq!(incr.command_name(), "INCR");
+    assert_eq!(incr.command_name(), "INCR", "INCR 命令名应为 INCR");
     let get = TxCmd::get("k");
     hit("fn", "TxCmd::get");
     hit("variant", "TxCmd::Get");
-    assert_eq!(get.command_name(), "GET");
-    assert_eq!(get.key(), "k");
+    assert_eq!(get.command_name(), "GET", "GET 命令名应为 GET");
+    assert_eq!(get.key(), "k", "GET 命令 key 应为 k");
 
     hit("type", "StreamEntry");
     let entry = StreamEntry {
@@ -501,8 +502,12 @@ fn phase_value_types() {
     hit("field", "StreamEntry::id");
     hit("field", "StreamEntry::fields");
     hit("fn", "StreamEntry::field");
-    assert_eq!(entry.id, "1-0");
-    assert_eq!(entry.field("f"), Some(b"v".as_slice()));
+    assert_eq!(entry.id, "1-0", "StreamEntry id 应为 1-0");
+    assert_eq!(
+        entry.field("f"),
+        Some(b"v".as_slice()),
+        "StreamEntry 字段查询应返回 v"
+    );
 
     hit("type", "RedisHealth");
     let health = RedisHealth {
@@ -513,7 +518,11 @@ fn phase_value_types() {
     hit("field", "RedisHealth::endpoint");
     hit("field", "RedisHealth::latency");
     hit("field", "RedisHealth::mode");
-    assert_eq!(health.mode, RedisMode::Standalone);
+    assert_eq!(
+        health.mode,
+        RedisMode::Standalone,
+        "健康快照模式应为 Standalone"
+    );
 
     hit("type", "RedisPoolStats");
     let stats = RedisPoolStats {
@@ -524,7 +533,7 @@ fn phase_value_types() {
     hit("field", "RedisPoolStats::open");
     hit("field", "RedisPoolStats::in_flight");
     hit("field", "RedisPoolStats::waiters");
-    assert_eq!(stats.open, 1);
+    assert_eq!(stats.open, 1, "连接池快照 open 应为 1");
 
     hit("type", "RedisMetricsSnapshot");
     let snap = RedisMetricsSnapshot {
@@ -539,7 +548,7 @@ fn phase_value_types() {
     hit("field", "RedisMetricsSnapshot::commands_timeout");
     hit("field", "RedisMetricsSnapshot::acquire_timeout");
     hit("field", "RedisMetricsSnapshot::rejected_closed");
-    assert_eq!(snap.commands_ok, 0);
+    assert_eq!(snap.commands_ok, 0, "初始指标 commands_ok 应为 0");
 
     hit("type", "RedisPubSubMessage");
     let msg = RedisPubSubMessage {
@@ -548,7 +557,7 @@ fn phase_value_types() {
     };
     hit("field", "RedisPubSubMessage::channel");
     hit("field", "RedisPubSubMessage::payload");
-    assert_eq!(&msg.channel[..], b"c");
+    assert_eq!(&msg.channel[..], b"c", "PubSub 频道字节应为 c");
 
     hit("type", "RedisError");
     hit("type", "RedisResult");
@@ -585,18 +594,24 @@ fn phase_value_types() {
     }
     hit("fn", "RedisError::is_retryable");
     hit("fn", "RedisError::label");
-    assert!(RedisError::Timeout("t".into()).is_retryable());
-    assert!(!RedisError::Config("c".into()).is_retryable());
+    assert!(
+        RedisError::Timeout("t".into()).is_retryable(),
+        "超时错误应判定为可重试"
+    );
+    assert!(
+        !RedisError::Config("c".into()).is_retryable(),
+        "配置错误不得判定为可重试"
+    );
 
     hit("fn", "generate_lock_token");
     hit("fn", "lock_token_matches");
     let tok = generate_lock_token();
-    assert!(lock_token_matches(&tok, &tok));
-    assert!(!lock_token_matches(&tok, "nope"));
+    assert!(lock_token_matches(&tok, &tok), "相同锁令牌应匹配");
+    assert!(!lock_token_matches(&tok, "nope"), "不同锁令牌不得匹配");
 
     let mapped = map_redis_error(redis::RedisError::from((redis::ErrorKind::IoError, "e2e")));
     hit("fn", "map_redis_error");
-    assert!(mapped.is_retryable());
+    assert!(mapped.is_retryable(), "IO 错误映射后应可重试");
     hit("fn", "map_redis_result");
     map_redis_result::<()>(Ok(())).expect("ok");
     map_redis_result::<()>(Err(redis::RedisError::from((
@@ -651,7 +666,7 @@ async fn phase_with_retry() {
     })
     .await
     .expect("retry then ok");
-    assert_eq!(out, 7);
+    assert_eq!(out, 7, "重试成功后应返回第 2 次结果 7");
 }
 
 fn phase_config_offline() {
@@ -812,7 +827,10 @@ async fn phase_offline_connect() {
     let err = RedisPool::connect(cfg.clone()).await.expect_err("不可达");
     hit("fn", "RedisPool::connect");
     assert!(err.is_retryable(), "{err:?}");
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "不可达建连失败路径不得长时间阻塞"
+    );
 
     RedisClient::connect(cfg.clone())
         .await
@@ -838,8 +856,14 @@ async fn phase_offline_connect() {
         .with_call_deadline(Duration::from_secs(1));
     hit("fn", "RedisClient::with_retry");
     hit("fn", "RedisClient::with_call_deadline");
-    assert!(client.retry_config().is_some());
-    assert!(client.has_call_deadline());
+    assert!(
+        client.retry_config().is_some(),
+        "配置重试后应可读取 retry_config"
+    );
+    assert!(
+        client.has_call_deadline(),
+        "配置调用级 deadline 后应返回 true"
+    );
     hit("fn", "RedisClient::retry_config");
     hit("fn", "RedisClient::has_call_deadline");
 
@@ -1078,7 +1102,10 @@ async fn e2e_live_full_journey() {
         Some(b"1".as_slice())
     );
     hit("fn", "RedisClient::hget");
-    assert!(!client.hgetall(&hash).await.expect("hgetall").is_empty());
+    assert_ne!(
+        client.hgetall(&hash).await.expect("hgetall"),
+        Vec::<(String, Vec<u8>)>::new()
+    );
     hit("fn", "RedisClient::hgetall");
     assert_eq!(client.hdel(&hash, &["f"]).await.expect("hdel"), 1);
     hit("fn", "RedisClient::hdel");
@@ -1307,23 +1334,26 @@ async fn e2e_live_full_journey() {
     hit("fn", "RedisClient::xadd_with_id");
     assert!(client.xlen(&stream).await.expect("xlen") >= 2);
     hit("fn", "RedisClient::xlen");
-    assert!(!client
-        .xrange(&stream, "-", "+", None)
-        .await
-        .expect("xrange")
-        .is_empty());
+    assert_ne!(
+        client
+            .xrange(&stream, "-", "+", None)
+            .await
+            .expect("xrange"),
+        Vec::new()
+    );
     hit("fn", "RedisClient::xrange");
-    assert!(!client
-        .xread(&stream, "0-0", None)
-        .await
-        .expect("xread")
-        .is_empty());
+    assert_ne!(
+        client.xread(&stream, "0-0", None).await.expect("xread"),
+        Vec::new()
+    );
     hit("fn", "RedisClient::xread");
-    assert!(client
-        .xread_block(&stream, "$", Duration::from_millis(50), None)
-        .await
-        .expect("xread_block")
-        .is_empty());
+    assert_eq!(
+        client
+            .xread_block(&stream, "$", Duration::from_millis(50), None)
+            .await
+            .expect("xread_block"),
+        Vec::new()
+    );
     hit("fn", "RedisClient::xread_block");
     assert_eq!(
         client
@@ -1365,95 +1395,7 @@ async fn e2e_live_full_journey() {
         Some(b"t2".as_slice())
     );
 
-    let pong = client
-        .eval_script("return redis.call('PING')", &[], &[])
-        .await
-        .expect("eval");
-    hit("fn", "RedisClient::eval_script");
-    let pong_dbg = format!("{pong:?}").to_ascii_lowercase();
-    assert!(pong_dbg.contains("pong"), "{pong:?}");
-    let (sha, loaded) = client
-        .script_load_and_eval("return 1", &[], &[])
-        .await
-        .expect("load");
-    hit("fn", "RedisClient::script_load_and_eval");
-    assert!(matches!(loaded, redis::Value::Int(1)));
-    let again = client.eval_sha(&sha, &[], &[]).await.expect("eval_sha");
-    hit("fn", "RedisClient::eval_sha");
-    assert!(matches!(again, redis::Value::Int(1)));
-    assert_eq!(
-        client
-            .eval_script_string("return 'ok'", &[], &[])
-            .await
-            .expect("eval_script_string")
-            .as_deref(),
-        Some("ok")
-    );
-    hit("fn", "RedisClient::eval_script_string");
-    assert_eq!(
-        client
-            .eval_script_strings("return {'a', 1}", &[], &[])
-            .await
-            .expect("eval_script_strings"),
-        vec!["a".to_owned(), "1".to_owned()]
-    );
-    hit("fn", "RedisClient::eval_script_strings");
-    let (sha_s, val_s) = client
-        .script_load_and_eval_string("return 's'", &[], &[])
-        .await
-        .expect("script_load_and_eval_string");
-    hit("fn", "RedisClient::script_load_and_eval_string");
-    assert_eq!(val_s.as_deref(), Some("s"));
-    let (sha_v, val_v) = client
-        .script_load_and_eval_strings("return {'x', 'y'}", &[], &[])
-        .await
-        .expect("script_load_and_eval_strings");
-    hit("fn", "RedisClient::script_load_and_eval_strings");
-    assert_eq!(val_v, vec!["x".to_owned(), "y".to_owned()]);
-    assert_eq!(
-        client
-            .eval_sha_string(&sha_s, &[], &[])
-            .await
-            .expect("eval_sha_string")
-            .as_deref(),
-        Some("s")
-    );
-    hit("fn", "RedisClient::eval_sha_string");
-    assert_eq!(
-        client
-            .eval_sha_strings(&sha_v, &[], &[])
-            .await
-            .expect("eval_sha_strings"),
-        vec!["x".to_owned(), "y".to_owned()]
-    );
-    hit("fn", "RedisClient::eval_sha_strings");
-
-    let lock = client
-        .lock_acquire(&lockk, Duration::from_secs(15))
-        .await
-        .expect("lock");
-    hit("fn", "RedisClient::lock_acquire");
-    hit("type", "RedisLock");
-    assert_eq!(lock.key(), lockk);
-    assert!(!lock.token().is_empty());
-    assert!(lock.fence() >= 1);
-    assert!(lock.verify_token(lock.token()));
-    hit("fn", "RedisLock::key");
-    hit("fn", "RedisLock::token");
-    hit("fn", "RedisLock::fence");
-    hit("fn", "RedisLock::verify_token");
-    assert!(client.exists(&lockk).await.expect("lock key"));
-    assert!(client
-        .lock_extend(&lock, Duration::from_secs(15))
-        .await
-        .expect("extend"));
-    hit("fn", "RedisClient::lock_extend");
-    assert!(client.lock_release(&lock).await.expect("release"));
-    hit("fn", "RedisClient::lock_release");
-    assert!(!client.exists(&lockk).await.expect("lock released"));
-    assert!(!client.lock_release(&lock).await.expect("second release"));
-    let fence_key = format!("fence:{lockk}");
-    assert!(client.del(&fence_key).await.expect("del fence"));
+    let fence_key = phase_live_scripts_and_lock(&client, &lockk).await;
 
     let sub = pool.subscribe([channel.clone()]).await.expect("subscribe");
     hit("fn", "RedisPool::subscribe");
@@ -1512,4 +1454,133 @@ async fn e2e_live_full_journey() {
     pool.ping().await.expect_err("close 后拒");
 
     assert_coverage_complete();
+}
+
+async fn phase_live_scripts_and_lock(client: &RedisClient, lockk: &str) -> String {
+    let pong = client
+        .eval_script("return redis.call('PING')", &[], &[])
+        .await
+        .expect("eval");
+    hit("fn", "RedisClient::eval_script");
+    let pong_dbg = format!("{pong:?}").to_ascii_lowercase();
+    assert!(pong_dbg.contains("pong"), "{pong:?}");
+    let (sha, loaded) = client
+        .script_load_and_eval("return 1", &[], &[])
+        .await
+        .expect("load");
+    hit("fn", "RedisClient::script_load_and_eval");
+    assert!(
+        matches!(loaded, redis::Value::Int(1)),
+        "Lua 脚本应返回整数 1"
+    );
+    let again = client.eval_sha(&sha, &[], &[]).await.expect("eval_sha");
+    hit("fn", "RedisClient::eval_sha");
+    assert!(
+        matches!(again, redis::Value::Int(1)),
+        "eval_sha 应返回整数 1"
+    );
+    assert_eq!(
+        client
+            .eval_script_string("return 'ok'", &[], &[])
+            .await
+            .expect("eval_script_string")
+            .as_deref(),
+        Some("ok"),
+        "eval_script_string 应返回 ok"
+    );
+    hit("fn", "RedisClient::eval_script_string");
+    assert_eq!(
+        client
+            .eval_script_strings("return {'a', 1}", &[], &[])
+            .await
+            .expect("eval_script_strings"),
+        vec!["a".to_owned(), "1".to_owned()],
+        "eval_script_strings 应返回字符串数组"
+    );
+    hit("fn", "RedisClient::eval_script_strings");
+    let (sha_s, val_s) = client
+        .script_load_and_eval_string("return 's'", &[], &[])
+        .await
+        .expect("script_load_and_eval_string");
+    hit("fn", "RedisClient::script_load_and_eval_string");
+    assert_eq!(
+        val_s.as_deref(),
+        Some("s"),
+        "script_load_and_eval_string 应返回 s"
+    );
+    let (sha_v, val_v) = client
+        .script_load_and_eval_strings("return {'x', 'y'}", &[], &[])
+        .await
+        .expect("script_load_and_eval_strings");
+    hit("fn", "RedisClient::script_load_and_eval_strings");
+    assert_eq!(
+        val_v,
+        vec!["x".to_owned(), "y".to_owned()],
+        "script_load_and_eval_strings 应返回 x/y"
+    );
+    assert_eq!(
+        client
+            .eval_sha_string(&sha_s, &[], &[])
+            .await
+            .expect("eval_sha_string")
+            .as_deref(),
+        Some("s"),
+        "eval_sha_string 应返回 s"
+    );
+    hit("fn", "RedisClient::eval_sha_string");
+    assert_eq!(
+        client
+            .eval_sha_strings(&sha_v, &[], &[])
+            .await
+            .expect("eval_sha_strings"),
+        vec!["x".to_owned(), "y".to_owned()],
+        "eval_sha_strings 应返回 x/y"
+    );
+    hit("fn", "RedisClient::eval_sha_strings");
+
+    let lock = client
+        .lock_acquire(lockk, Duration::from_secs(15))
+        .await
+        .expect("lock");
+    hit("fn", "RedisClient::lock_acquire");
+    hit("type", "RedisLock");
+    assert_eq!(lock.key(), lockk, "锁 key 应与请求一致");
+    assert_ne!(lock.token(), "", "锁令牌不得为空");
+    assert!(lock.fence() >= 1, "锁 fencing token 应至少为 1");
+    assert!(lock.verify_token(lock.token()), "锁令牌自校验应通过");
+    hit("fn", "RedisLock::key");
+    hit("fn", "RedisLock::token");
+    hit("fn", "RedisLock::fence");
+    hit("fn", "RedisLock::verify_token");
+    assert!(
+        client.exists(lockk).await.expect("lock key"),
+        "持锁期间锁键应存在"
+    );
+    assert!(
+        client
+            .lock_extend(&lock, Duration::from_secs(15))
+            .await
+            .expect("extend"),
+        "锁续期应成功"
+    );
+    hit("fn", "RedisClient::lock_extend");
+    assert!(
+        client.lock_release(&lock).await.expect("release"),
+        "锁释放应成功"
+    );
+    hit("fn", "RedisClient::lock_release");
+    assert!(
+        !client.exists(lockk).await.expect("lock released"),
+        "释放后锁键应不存在"
+    );
+    assert!(
+        !client.lock_release(&lock).await.expect("second release"),
+        "重复释放锁应返回 false"
+    );
+    let fence_key = format!("fence:{lockk}");
+    assert!(
+        client.del(&fence_key).await.expect("del fence"),
+        "清理 fence 键应成功"
+    );
+    fence_key
 }

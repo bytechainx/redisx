@@ -88,7 +88,7 @@ pub(super) async fn connect_sentinel(config: &RedisConfig) -> RedisResult<RedisB
             db: config.db(),
             username: config.username().map(str::to_owned),
             password: config.password_opt().map(str::to_owned),
-            protocol: Default::default(),
+            protocol: redis::ProtocolVersion::default(),
         }),
     };
 

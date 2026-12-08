@@ -528,7 +528,7 @@ mod tests {
     #[tokio::test]
     async fn every_public_kv_op_enters_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         let _ = client.get("k").await;
         let _ = client.get_bytes("k").await;
         let _ = client.set("k", b"v".to_vec()).await;
@@ -564,7 +564,7 @@ mod tests {
         // 行为级：即使配置了 RetryConfig，set() 也只执行一次（不进重试环）
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
         let _ = client.set("k", b"v".to_vec()).await;
         assert_eq!(
             calls.load(Ordering::SeqCst),
@@ -574,8 +574,8 @@ mod tests {
 
         // 对照：ReadOnly 分类的 get() 在相同配置下应进入重试环
         let calls_ro = Arc::new(AtomicUsize::new(0));
-        let client_ro =
-            probe(calls_ro.clone()).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
+        let client_ro = probe(Arc::clone(&calls_ro))
+            .with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
         let _ = client_ro.get("k").await;
         assert!(
             calls_ro.load(Ordering::SeqCst) >= 2,
@@ -586,8 +586,11 @@ mod tests {
     #[tokio::test]
     async fn empty_batch_ops_short_circuit() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
-        assert!(client.mget(&[]).await.expect("空 MGET").is_empty());
+        let client = probe(Arc::clone(&calls));
+        assert_eq!(
+            client.mget(&[]).await.expect("空 MGET"),
+            Vec::<Option<Vec<u8>>>::new()
+        );
         client.mset(&[]).await.expect("空 MSET");
         assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -596,7 +599,7 @@ mod tests {
     #[tokio::test]
     async fn invalid_ttl_never_reaches_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         let err = client
             .set_ex("k", b"v".to_vec(), Duration::ZERO)
             .await
@@ -614,7 +617,7 @@ mod tests {
     async fn ambiguous_write_is_attempted_once_even_with_retry() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client
             .set_ex("k", b"v".to_vec(), Duration::from_secs(1))
             .await;
@@ -622,25 +625,25 @@ mod tests {
 
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client.del("k").await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "DEL 不得自动重试");
 
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client.incr("k", 1).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "INCR 不得自动重试");
 
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client.mset(&[("k", b"v".as_slice())]).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "MSET 不得自动重试");
 
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
         let _ = client.del_many(&["k"]).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "DEL 多 key 不得自动重试");
     }
@@ -649,7 +652,7 @@ mod tests {
     async fn read_only_op_retries_under_retry_config() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
-            probe(calls.clone()).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
+            probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
         let err = client.get("k").await.expect_err("probe 必然失败");
         assert!(matches!(err, RedisError::Connection(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 3, "只读命令应重试到上限");
@@ -658,7 +661,7 @@ mod tests {
     #[tokio::test]
     async fn call_deadline_zero_fails_before_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone()).with_call_deadline(Duration::ZERO);
+        let client = probe(Arc::clone(&calls)).with_call_deadline(Duration::ZERO);
         let err = client.get("k").await.expect_err("零总 deadline");
         assert!(matches!(
             err,
@@ -670,7 +673,7 @@ mod tests {
     #[tokio::test]
     async fn health_check_and_ping_fail_on_unreachable_probe() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         let err = client.health_check().await.expect_err("probe 失败");
         assert!(matches!(err, RedisError::Connection(_)));
         let err = client.ping().await.expect_err("probe 失败");

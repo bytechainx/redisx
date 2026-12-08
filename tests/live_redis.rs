@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! live 真连服端到端测试（redisx，覆盖全部公开接口）。
 //!
@@ -20,12 +21,12 @@
 //! 覆盖面（按公开接口分组）：
 //!
 //! - `RedisConfig` / `RedisConfigBuilder` / `ENV_*` 常量 / `RedisMode`；
-//! - `RedisPool`：`connect` / `new`（离线）fail-closed 见 public_api.rs / `connect_from_env` /
+//! - `RedisPool`：`connect` / `new`（离线）fail-closed 见 `public_api.rs` / `connect_from_env` /
 //!   `client` / `acquire` / `ping` / `health_check` / `readiness` / `stats` / `metrics_snapshot` /
 //!   池级 KV / `close` / `subscribe`；
 //! - `RedisPoolPermit`：`endpoint` / `command_timeout` 与全部 permit 级命令；
 //! - `RedisClient`：四个构造入口、`with_retry` / `with_call_deadline` 系观察器、
-//!   KV（含 `get_bytes` / `set_bytes` / `mget` / `mset`）、Hash / List / Set / ZSet、
+//!   KV（含 `get_bytes` / `set_bytes` / `mget` / `mset`）、Hash / List / Set / `ZSet`、
 //!   Streams（含 `xack` 经消费组）、事务（`multi_exec` / `multi_set` / `pipe_exec`）、
 //!   批量读写（`del_many`、结构批量、pool/permit 批量）、
 //!   Lua（`eval_script` / `script_load_and_eval` / `eval_sha`）、`pipeline_set`、分布式锁；
@@ -57,8 +58,7 @@ const LIVE_TIMEOUT: Duration = Duration::from_secs(60);
 fn unique_suffix() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|delta| delta.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |delta| delta.as_nanos());
     format!("{}_{}", std::process::id(), nanos)
 }
 
@@ -110,7 +110,7 @@ async fn live_connect_ping_health_and_close() {
 
         // 结构化健康检查（E3）：端点、延迟、模式。
         let health = pool.health_check().await.expect("health_check 应成功");
-        assert!(!health.endpoint.is_empty());
+        assert_ne!(health.endpoint, "");
         assert!(health.latency <= LIVE_TIMEOUT);
         assert_eq!(health.mode, redisx::RedisMode::Standalone);
         assert_eq!(health.mode, pool.config().mode());
@@ -243,7 +243,10 @@ async fn live_kv_roundtrip_ttl_and_cleanup() {
             assert_eq!(values[1], None);
             assert_eq!(values[2].as_deref(), Some(b"two".as_slice()));
             // 空批短路（不触网）。
-            assert!(client.mget(&[]).await.expect("空 MGET").is_empty());
+            assert_eq!(
+                client.mget(&[]).await.expect("空 MGET"),
+                Vec::<Option<Vec<u8>>>::new()
+            );
             client.mset(&[]).await.expect("空 MSET");
 
             // TTL 非法 fail-closed（客户端校验，不触达服务端）。
@@ -399,7 +402,7 @@ async fn live_lock_acquire_release_extend_roundtrip() {
     .expect("live 用例不得超时");
 }
 
-/// 池构造路径（client_name / warmup）、permit 生命周期与池级命令。
+/// 池构造路径（`client_name` / `warmup`）、permit 生命周期与池级命令。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_pool_construct_permit_and_lifecycle() {
@@ -535,7 +538,7 @@ async fn live_pool_construct_permit_and_lifecycle() {
     .expect("live 用例不得超时");
 }
 
-/// Hash / List（含 BLPOP）/ Set / ZSet 全量命令往返。
+/// Hash / List（含 BLPOP）/ Set / `ZSet` 全量命令往返。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_structures_hash_list_set_zset() {
@@ -595,7 +598,10 @@ async fn live_structures_hash_list_set_zset() {
                 client.hdel(&hash, &[]).await.expect("空 HDEL 应短路"),
                 0
             );
-            assert!(client.hgetall(&hash).await.expect("HGETALL 空键应为空").is_empty());
+            assert_eq!(
+                client.hgetall(&hash).await.expect("HGETALL 空键应为空"),
+                Vec::<(String, Vec<u8>)>::new()
+            );
 
             // ── List ──
             assert_eq!(
@@ -741,7 +747,7 @@ async fn live_structures_hash_list_set_zset() {
     .expect("live 用例不得超时");
 }
 
-/// Streams：xadd / xadd_with_id / xlen / xrange / xread / xread_block / xdel / xack（经消费组）。
+/// Streams：`xadd` / `xadd_with_id` / `xlen` / `xrange` / `xread` / `xread_block` / `xdel` / `xack`（经消费组）。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_streams_xadd_xread_xdel_xack() {
@@ -884,7 +890,7 @@ async fn live_streams_xadd_xread_xdel_xack() {
     .expect("live 用例不得超时");
 }
 
-/// 事务（multi_exec / multi_set）与 pipeline_set。
+/// 事务（`multi_exec` / `multi_set`）与 `pipeline_set`。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_transaction_and_pipeline() {
@@ -1038,7 +1044,7 @@ async fn live_transaction_and_pipeline() {
     .expect("live 用例不得超时");
 }
 
-/// Lua：eval_script / script_load_and_eval / eval_sha（含 NOSCRIPT→Missing fail-closed）。
+/// Lua：`eval_script` / `script_load_and_eval` / `eval_sha`（含 NOSCRIPT→Missing fail-closed）。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_lua_scripts_eval_sha() {
@@ -1139,7 +1145,7 @@ async fn live_lua_scripts_eval_sha() {
     .expect("live 用例不得超时");
 }
 
-/// Pub/Sub：pool.subscribe / RedisPubSub::connect_config / publish / 两种消息流。
+/// Pub/Sub：`pool.subscribe` / `RedisPubSub::connect_config` / `publish` / 两种消息流。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_pubsub_roundtrip() {
@@ -1154,7 +1160,7 @@ async fn live_pubsub_roundtrip() {
             .subscribe([channel_1.clone()])
             .await
             .expect("subscribe 应成功");
-        assert!(!session.endpoint().is_empty());
+        assert_ne!(session.endpoint(), "");
         session
             .publish(&channel_1, b"payload-result-stream")
             .await
@@ -1209,7 +1215,7 @@ async fn live_pubsub_roundtrip() {
     .expect("live 用例不得超时");
 }
 
-/// 配置入口：from_url（connect_url）与 from_toml（+ password_from_provider 注入）。
+/// 配置入口：`from_url`（`connect_url`）与 `from_toml`（+ `password_from_provider` 注入）。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
 async fn live_config_entrypoints_from_url_from_toml() {
@@ -1267,7 +1273,8 @@ async fn live_config_entrypoints_from_url_from_toml() {
         let mut toml_text =
             format!("addr = \"{addr}\"\nusername = \"{username}\"\ndb = {db}\ntls = {tls}\n");
         if let Some(ca_file) = tls_ca_file.as_deref() {
-            toml_text.push_str(&format!("tls_ca_file = \"{ca_file}\"\n"));
+            use std::fmt::Write as _;
+            let _ = writeln!(toml_text, "tls_ca_file = \"{ca_file}\"");
         }
         let cfg = RedisConfig::from_toml(&toml_text).expect("from_toml 应成功");
         assert_eq!(cfg.addr(), addr);
@@ -1368,16 +1375,14 @@ async fn live_retry_policy_and_call_deadline() {
         assert!(jittered <= Duration::from_millis(1000));
         assert!(jittered >= Duration::from_millis(500));
         let exponential = RetryConfig::exponential(4, Duration::from_millis(10), Duration::from_millis(40));
-        assert_eq!(exponential.multiplier(), 2.0);
+        assert_eq!(exponential.multiplier().to_bits(), 2.0_f64.to_bits());
         assert_eq!(exponential.backoff_for(3), Duration::from_millis(40));
 
         let outcome = AssertUnwindSafe(async {
             // 挂到客户端：观察器可读，ReadOnly 命令在重试环内真实执行成功。
             let configured = client.clone().with_retry(retry.clone());
             assert_eq!(
-                configured
-                    .retry_config()
-                    .map(|config| config.max_attempts()),
+                configured.retry_config().map(RetryConfig::max_attempts),
                 Some(3)
             );
             assert!(!configured.has_call_deadline());
@@ -1460,7 +1465,7 @@ async fn live_retry_policy_and_call_deadline() {
     .expect("live 用例不得超时");
 }
 
-/// 批量读写：pool/permit/client 的 mget/mset/del_many、10 个结构批量、
+/// 批量读写：pool/permit/client 的 `mget`/`mset`/`del_many`、10 个结构批量、
 /// 三层 `pipe_exec`（含 `TxCmd::get`）与空入参短路。
 #[tokio::test]
 #[ignore = "需要真实 Redis 实例与 FOUNDATIONX_REDISX_* / REDIS_URL 环境变量 (owner: g0-trust-runner; 期限: 2026-12 复查)"]
@@ -1560,8 +1565,14 @@ async fn live_batch_io_permit_pool_and_pipe() {
                     Some(b"1".to_vec())
                 );
                 // 空入参短路。
-                assert!(permit.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
-                assert!(permit.mget(&[]).await.expect("空 MGET").is_empty());
+                assert_eq!(
+                    permit.pipe_exec(&[]).await.expect("空 PIPELINE"),
+                    Vec::new()
+                );
+                assert_eq!(
+                    permit.mget(&[]).await.expect("空 MGET"),
+                    Vec::<Option<Vec<u8>>>::new()
+                );
                 permit.mset(&[]).await.expect("空 MSET");
                 assert_eq!(permit.del_many(&[]).await.expect("空 DEL 多 key"), 0);
             }
@@ -1584,7 +1595,10 @@ async fn live_batch_io_permit_pool_and_pipe() {
                 client.get(&k2).await.expect("GET 应成功"),
                 Some(b"after".to_vec())
             );
-            assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
+            assert_eq!(
+                client.pipe_exec(&[]).await.expect("空 PIPELINE"),
+                Vec::new()
+            );
             let pool_piped = pool
                 .pipe_exec(&[TxCmd::get(k1.clone()), TxCmd::del(k2.clone())])
                 .await
@@ -1701,13 +1715,17 @@ async fn live_batch_io_permit_pool_and_pipe() {
 
 /// URL userinfo 百分号编码（凭据含保留字符时保持 URL 可解析）。
 fn percent_encode(value: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 out.push(char::from(byte));
             }
-            _ => out.push_str(&format!("%{byte:02X}")),
+            _ => {
+                let _ = write!(out, "%{byte:02X}");
+            }
         }
     }
     out

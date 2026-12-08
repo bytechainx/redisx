@@ -113,26 +113,29 @@ mod tests {
             }
         );
 
-        assert_eq!(TxCmd::set("k", b"v".to_vec()).clone(), set);
+        assert_eq!(TxCmd::set("k", b"v".to_vec()), set);
     }
 
     #[tokio::test]
     async fn multi_exec_requires_commands() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         let err = client.multi_exec(&[]).await.expect_err("空事务");
         assert!(matches!(err, RedisError::Config(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 0);
 
         // pipe_exec 空入参短路为 Ok(vec![])，不触达 driver。
-        assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
+        assert_eq!(
+            client.pipe_exec(&[]).await.expect("空 PIPELINE"),
+            Vec::new()
+        );
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
     async fn multi_set_empty_is_noop_and_non_empty_reaches_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         client.multi_set(&[]).await.expect("空 MSET");
         assert_eq!(calls.load(Ordering::SeqCst), 0);
 

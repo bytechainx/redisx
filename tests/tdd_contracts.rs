@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! TDD 行为契约（特性 002）。
 //!
@@ -12,49 +13,49 @@
 //! 全部用例离线：失败路径使用未建连的池（`RedisPool::new` 只校验配置）与必然拒绝连接的
 //! `127.0.0.1:1`，不依赖真实 Redis 服务。
 //!
-//! // TDD-PROBE: RedisConfig::from_env | 变异：忽略 REDIS_URL 优先级恒读散字段 | 红=from_env_defaults_and_url_override | 绿=from_env_defaults_and_url_override
-//! // TDD-PROBE: RedisConfig::from_toml | 变异：放行非法 mode 字面量 | 红=from_toml_parses_and_rejects_invalid | 绿=from_toml_parses_and_rejects_invalid
-//! // TDD-PROBE: RedisConfig::from_toml | 变异：wire 采纳非空 password（明文凭据入配置） | 红=from_toml_rejects_plaintext_password | 绿=from_toml_rejects_plaintext_password
-//! // TDD-PROBE: RedisConfig::validate | 变异：去掉 Cluster 非 0 库与 Sentinel 缺 master 拦截 | 红=validate_topology_rules | 绿=validate_topology_rules
-//! // TDD-PROBE: RedisClient::connect_from_env | 变异：connect_from_env 忽略 addr 恒连本机默认 | 红=connect_from_env_refused_is_retryable | 绿=connect_from_env_refused_is_retryable
-//! // TDD-PROBE: RedisClient::set | 变异：未建连时写命令返回 Ok | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
-//! // TDD-PROBE: RedisClient::get | 变异：未建连时读命令返回 Ok(None) | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
-//! // TDD-PROBE: RedisClient::del | 变异：未建连时删除返回 Ok(false) | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
-//! // TDD-PROBE: RedisClient::lock_acquire | 变异：lock_acquire 接受零 TTL | 红=lock_acquire_rejects_zero_ttl | 绿=lock_acquire_rejects_zero_ttl
-//! // TDD-PROBE: RedisClient::lock_release | 变异：入口不再公开（pub 收窄为 pub(crate)） | 红=lock_release_and_extend_are_public_api | 绿=lock_release_and_extend_are_public_api
-//! // TDD-PROBE: RedisClient::lock_extend | 变异：入口不再公开（pub 收窄为 pub(crate)） | 红=lock_release_and_extend_are_public_api | 绿=lock_release_and_extend_are_public_api
-//! // TDD-PROBE: RedisPool::connect | 变异：connect 不可达时返回未建连的池 | 红=pool_connect_refused_errors | 绿=pool_connect_refused_errors
-//! // TDD-PROBE: RedisPool::ping | 变异：ping 未建连时返回 Ok | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
-//! // TDD-PROBE: RedisPool::health_check | 变异：health_check 未探活即返回快照 | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
-//! // TDD-PROBE: RedisError::is_retryable | 变异：Conflict 计入可重试 | 红=error_is_retryable_classification | 绿=error_is_retryable_classification
-//! // TDD-PROBE: RedisClient::del_many | 变异：del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::hget_multi | 变异：hget_multi 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::hset_multi | 变异：hset_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::lpush_multi | 变异：lpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::rpush_multi | 变异：rpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::sadd_multi | 变异：sadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::srem_multi | 变异：srem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::smismember | 变异：smismember 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::zadd_multi | 变异：zadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::zmscore | 变异：zmscore 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::zrem_multi | 变异：zrem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisClient::pipe_exec | 变异：pipe_exec 空入参返回 Err 或非空未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: TxCmd::Get | 变异：TxCmd::Get 变体缺失或 command_name/key 分支错误 | 红=transaction_command_construction | 绿=transaction_command_construction
-//! // TDD-PROBE: TxCmd::get | 变异：TxCmd::get 构造器缺失或返回错误变体 | 红=transaction_command_construction | 绿=transaction_command_construction
-//! // TDD-PROBE: RedisOperation::DeleteMany | 变异：DeleteMany 误归 ReadOnly 自动重试或原子性误归 SingleCommand | 红=retry_safety_and_atomicity_contracts | 绿=retry_safety_and_atomicity_contracts
-//! // TDD-PROBE: RedisPool::mget | 变异：pool mget 未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisPool::mset | 变异：pool mset 未建连返回 Ok(()) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisPool::del_many | 变异：pool del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisPool::pipe_exec | 变异：pool pipe_exec 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
-//! // TDD-PROBE: RedisPoolPermit::mget | 变异：permit mget 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
-//! // TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
-//! // TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
-//! // TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
-//!
 //! 说明：`RedisPoolPermit` 只能经 `RedisPool::acquire()` 获得，离线无法构造实例，
 //! 其四个批量入口的运行期行为探测由 `tests/live_redis.rs` 的
 //! `live_batch_io_permit_pool_and_pipe`（`#[ignore]`，需真实 Redis）承担；
 //! 离线侧以 `permit_batch_api_surface_contract` 编译期钉住方法签名存在性。
+
+// TDD-PROBE: RedisConfig::from_env | 变异：忽略 REDIS_URL 优先级恒读散字段 | 红=from_env_defaults_and_url_override | 绿=from_env_defaults_and_url_override
+// TDD-PROBE: RedisConfig::from_toml | 变异：放行非法 mode 字面量 | 红=from_toml_parses_and_rejects_invalid | 绿=from_toml_parses_and_rejects_invalid
+// TDD-PROBE: RedisConfig::from_toml | 变异：wire 采纳非空 password（明文凭据入配置） | 红=from_toml_rejects_plaintext_password | 绿=from_toml_rejects_plaintext_password
+// TDD-PROBE: RedisConfig::validate | 变异：去掉 Cluster 非 0 库与 Sentinel 缺 master 拦截 | 红=validate_topology_rules | 绿=validate_topology_rules
+// TDD-PROBE: RedisClient::connect_from_env | 变异：connect_from_env 忽略 addr 恒连本机默认 | 红=connect_from_env_refused_is_retryable | 绿=connect_from_env_refused_is_retryable
+// TDD-PROBE: RedisClient::set | 变异：未建连时写命令返回 Ok | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
+// TDD-PROBE: RedisClient::get | 变异：未建连时读命令返回 Ok(None) | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
+// TDD-PROBE: RedisClient::del | 变异：未建连时删除返回 Ok(false) | 红=set_get_del_fail_closed_without_connection | 绿=set_get_del_fail_closed_without_connection
+// TDD-PROBE: RedisClient::lock_acquire | 变异：lock_acquire 接受零 TTL | 红=lock_acquire_rejects_zero_ttl | 绿=lock_acquire_rejects_zero_ttl
+// TDD-PROBE: RedisClient::lock_release | 变异：入口不再公开（pub 收窄为 pub(crate)） | 红=lock_release_and_extend_are_public_api | 绿=lock_release_and_extend_are_public_api
+// TDD-PROBE: RedisClient::lock_extend | 变异：入口不再公开（pub 收窄为 pub(crate)） | 红=lock_release_and_extend_are_public_api | 绿=lock_release_and_extend_are_public_api
+// TDD-PROBE: RedisPool::connect | 变异：connect 不可达时返回未建连的池 | 红=pool_connect_refused_errors | 绿=pool_connect_refused_errors
+// TDD-PROBE: RedisPool::ping | 变异：ping 未建连时返回 Ok | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
+// TDD-PROBE: RedisPool::health_check | 变异：health_check 未探活即返回快照 | 红=pool_ping_and_health_fail_closed | 绿=pool_ping_and_health_fail_closed
+// TDD-PROBE: RedisError::is_retryable | 变异：Conflict 计入可重试 | 红=error_is_retryable_classification | 绿=error_is_retryable_classification
+// TDD-PROBE: RedisClient::del_many | 变异：del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::hget_multi | 变异：hget_multi 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::hset_multi | 变异：hset_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::lpush_multi | 变异：lpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::rpush_multi | 变异：rpush_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::sadd_multi | 变异：sadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::srem_multi | 变异：srem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::smismember | 变异：smismember 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::zadd_multi | 变异：zadd_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::zmscore | 变异：zmscore 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::zrem_multi | 变异：zrem_multi 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisClient::pipe_exec | 变异：pipe_exec 空入参返回 Err 或非空未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: TxCmd::Get | 变异：TxCmd::Get 变体缺失或 command_name/key 分支错误 | 红=transaction_command_construction | 绿=transaction_command_construction
+// TDD-PROBE: TxCmd::get | 变异：TxCmd::get 构造器缺失或返回错误变体 | 红=transaction_command_construction | 绿=transaction_command_construction
+// TDD-PROBE: RedisOperation::DeleteMany | 变异：DeleteMany 误归 ReadOnly 自动重试或原子性误归 SingleCommand | 红=retry_safety_and_atomicity_contracts | 绿=retry_safety_and_atomicity_contracts
+// TDD-PROBE: RedisPool::mget | 变异：pool mget 未建连返回 Ok | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisPool::mset | 变异：pool mset 未建连返回 Ok(()) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisPool::del_many | 变异：pool del_many 未建连返回 Ok(0) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisPool::pipe_exec | 变异：pool pipe_exec 未建连返回 Ok(vec![]) | 红=batch_io_fail_closed_and_empty_short_circuit | 绿=batch_io_fail_closed_and_empty_short_circuit
+// TDD-PROBE: RedisPoolPermit::mget | 变异：permit mget 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+// TDD-PROBE: RedisPoolPermit::mset | 变异：permit mset 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+// TDD-PROBE: RedisPoolPermit::del_many | 变异：permit del_many 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
+// TDD-PROBE: RedisPoolPermit::pipe_exec | 变异：permit pipe_exec 签名缺失或参数形状漂移 | 红=permit_batch_api_surface_contract | 绿=permit_batch_api_surface_contract
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -88,11 +89,11 @@ struct EnvGuard<'a> {
     _lock: std::sync::MutexGuard<'a, ()>,
 }
 
-impl<'a> EnvGuard<'a> {
+impl EnvGuard<'_> {
     fn new(vars: &[(&str, &str)]) -> Self {
         let lock = ENV_LOCK
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for key in MANAGED_ENV {
             std::env::remove_var(key);
         }
@@ -321,8 +322,8 @@ async fn lock_acquire_rejects_zero_ttl() {
 /// `pub(crate)`（或删除入口）会让本用例编译失败，即公开面契约的红。
 #[test]
 fn lock_release_and_extend_are_public_api() {
-    let _release = RedisClient::lock_release;
-    let _extend = RedisClient::lock_extend;
+    let _ = RedisClient::lock_release;
+    let _ = RedisClient::lock_extend;
 }
 
 /// `RedisPool::connect`：不可达地址必须返回错误，而不是「未建连的池」。
@@ -394,31 +395,34 @@ async fn batch_io_fail_closed_and_empty_short_circuit() {
 
     // 空入参短路：client 侧返回 Ok 且不触网（未建连也成立）。
     assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
-    assert!(client.mget(&[]).await.expect("空 MGET").is_empty());
+    assert_eq!(
+        client.mget(&[]).await.expect("空 MGET"),
+        Vec::<Option<Vec<u8>>>::new()
+    );
     client.mset(&[]).await.expect("空 MSET");
-    assert!(client
-        .hget_multi("h", &[])
-        .await
-        .expect("空 HMGET")
-        .is_empty());
+    assert_eq!(
+        client.hget_multi("h", &[]).await.expect("空 HMGET"),
+        Vec::<Option<Vec<u8>>>::new()
+    );
     assert_eq!(client.hset_multi("h", &[]).await.expect("空 HSET"), 0);
     assert_eq!(client.lpush_multi("l", &[]).await.expect("空 LPUSH"), 0);
     assert_eq!(client.rpush_multi("l", &[]).await.expect("空 RPUSH"), 0);
     assert_eq!(client.sadd_multi("s", &[]).await.expect("空 SADD"), 0);
     assert_eq!(client.srem_multi("s", &[]).await.expect("空 SREM"), 0);
-    assert!(client
-        .smismember("s", &[])
-        .await
-        .expect("空 SMISMEMBER")
-        .is_empty());
+    assert_eq!(
+        client.smismember("s", &[]).await.expect("空 SMISMEMBER"),
+        Vec::<bool>::new()
+    );
     assert_eq!(client.zadd_multi("z", &[]).await.expect("空 ZADD"), 0);
-    assert!(client
-        .zmscore("z", &[])
-        .await
-        .expect("空 ZMSCORE")
-        .is_empty());
+    assert_eq!(
+        client.zmscore("z", &[]).await.expect("空 ZMSCORE"),
+        Vec::<Option<f64>>::new()
+    );
     assert_eq!(client.zrem_multi("z", &[]).await.expect("空 ZREM"), 0);
-    assert!(client.pipe_exec(&[]).await.expect("空 PIPELINE").is_empty());
+    assert_eq!(
+        client.pipe_exec(&[]).await.expect("空 PIPELINE"),
+        Vec::new()
+    );
 }
 
 /// `RedisPool::{ping,health_check}`：未建连时探活与健康检查都必须报错。
@@ -515,7 +519,10 @@ fn retry_safety_and_atomicity_contracts() {
 /// 运行期行为由 `tests/live_redis.rs::live_batch_io_permit_pool_and_pipe` 覆盖。
 #[test]
 fn permit_batch_api_surface_contract() {
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "仅用于编译期校验 RedisPoolPermit 批量方法签名存在性"
+    )]
     async fn surface(permit: &RedisPoolPermit) {
         let _ = permit.mget(&["k"]).await;
         let _ = permit.mset(&[("k", &b"v"[..])]).await;

@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! 配置集成测试：校验正/反用例、环境变量加载、密码脱敏、URL 与模式推断、TOML 解析。
 

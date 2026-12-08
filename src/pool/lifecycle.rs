@@ -130,7 +130,7 @@ impl RedisPool {
         }
 
         self.inner.waiters.fetch_add(1, Ordering::SeqCst);
-        let acquired = timeout(budget, self.inner.sem.clone().acquire_owned()).await;
+        let acquired = timeout(budget, Arc::clone(&self.inner.sem).acquire_owned()).await;
         self.inner.waiters.fetch_sub(1, Ordering::SeqCst);
 
         match acquired {
@@ -142,7 +142,7 @@ impl RedisPool {
                 }
                 self.inner.in_flight.fetch_add(1, Ordering::SeqCst);
                 Ok(RedisPoolPermit {
-                    inner: self.inner.clone(),
+                    inner: Arc::clone(&self.inner),
                     backend,
                     _permit: permit,
                 })

@@ -123,10 +123,7 @@ impl RedisConfig {
     /// 是否配置了非空密码（不暴露明文）。
     #[must_use]
     pub fn has_password(&self) -> bool {
-        self.password
-            .as_ref()
-            .map(|p| !p.is_empty())
-            .unwrap_or(false)
+        self.password.as_ref().is_some_and(|p| !p.is_empty())
     }
 
     /// 脱敏端点展示（日志 / 诊断用）。
@@ -183,7 +180,7 @@ impl RedisConfig {
                 db: self.db,
                 username: self.username.clone(),
                 password: self.password.clone(),
-                protocol: Default::default(),
+                protocol: redis::ProtocolVersion::default(),
             },
         })
     }

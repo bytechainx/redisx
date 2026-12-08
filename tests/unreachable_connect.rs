@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! 失败路径集成测试：对不可达地址（`127.0.0.1:1`，必然拒绝）建连与 `ping` 必须失败。
 //!
@@ -80,7 +81,7 @@ async fn client_connect_url_fails_fast_for_unreachable_address() {
             ),
             "err={err}"
         ),
-        Err(_) => panic!("建连失败路径不得超时挂起"),
+        Err(elapsed) => panic!("建连失败路径不得超时挂起: {elapsed}"),
     }
     assert!(
         started.elapsed() < Duration::from_secs(3),

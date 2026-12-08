@@ -2,7 +2,7 @@
 //!
 //! - Standalone / Sentinel：`redis::aio::ConnectionManager`（自动重连）；
 //! - Cluster：`redis::cluster_async::ClusterConnection`；
-//! - Sentinel：先发现 master，再以 ConnectionManager 连接该 master。
+//! - Sentinel：先发现 master，再以 `ConnectionManager` 连接该 master。
 //!
 //! [`RedisPool`] 本身只维护连接与背压；具体命令既可以走池上的便捷方法，也可以通过
 //! [`RedisPool::acquire`] 取一个 [`RedisPoolPermit`]（占用一个命令 lane）后连续执行，
@@ -539,7 +539,7 @@ mod tests {
     #[tokio::test]
     async fn stats_and_metrics_count_probe_traffic() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let pool = RedisPool::test_probe(calls.clone());
+        let pool = RedisPool::test_probe(Arc::clone(&calls));
         let lanes = RedisConfig::default().max_in_flight();
         assert_eq!(pool.stats().open, lanes);
         assert!(pool.liveness());
@@ -576,7 +576,7 @@ mod tests {
     #[tokio::test]
     async fn all_pool_commands_enter_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let pool = RedisPool::test_probe(calls.clone());
+        let pool = RedisPool::test_probe(Arc::clone(&calls));
         let _ = pool.get("k").await;
         let _ = pool.set("k", b"v".to_vec()).await;
         let _ = pool
@@ -598,7 +598,7 @@ mod tests {
     #[tokio::test]
     async fn invalid_ttl_fails_before_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let pool = RedisPool::test_probe(calls.clone());
+        let pool = RedisPool::test_probe(Arc::clone(&calls));
         let err = pool
             .set_ex("k", b"v".to_vec(), Duration::ZERO)
             .await
@@ -738,25 +738,23 @@ mod tests {
     #[tokio::test]
     async fn pool_and_permit_batch_commands_behavior() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let pool = RedisPool::test_probe(calls.clone());
+        let pool = RedisPool::test_probe(Arc::clone(&calls));
 
         // Permit 侧空入参短路：不触达 driver
         let permit = pool.acquire().await.expect("permit");
-        assert!(permit
-            .mget(&[])
-            .await
-            .expect("permit empty mget")
-            .is_empty());
+        assert_eq!(
+            permit.mget(&[]).await.expect("permit empty mget"),
+            Vec::<Option<Vec<u8>>>::new()
+        );
         permit.mset(&[]).await.expect("permit empty mset");
         assert_eq!(
             permit.del_many(&[]).await.expect("permit empty del_many"),
             0
         );
-        assert!(permit
-            .pipe_exec(&[])
-            .await
-            .expect("permit empty pipe_exec")
-            .is_empty());
+        assert_eq!(
+            permit.pipe_exec(&[]).await.expect("permit empty pipe_exec"),
+            Vec::new()
+        );
         assert_eq!(
             calls.load(Ordering::SeqCst),
             0,

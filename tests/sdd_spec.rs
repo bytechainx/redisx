@@ -2,15 +2,16 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! SDD 规格对照（特性 002）：把 `docs/标准.md` 的章节条款转成可执行断言。
-//!
-//! // SPEC-MAP: S-1 | 1. 定位 | assert_positioning
-//! // SPEC-MAP: S-2 | 2. 配置治理 | assert_config_governance
-//! // SPEC-MAP: S-3 | 3. 连接与背压 | assert_connection_backpressure
-//! // SPEC-MAP: S-4 | 4. 重试与副作用安全 | assert_retry_and_side_effect_safety
-//! // SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
+
+// SPEC-MAP: S-1 | 1. 定位 | assert_positioning
+// SPEC-MAP: S-2 | 2. 配置治理 | assert_config_governance
+// SPEC-MAP: S-3 | 3. 连接与背压 | assert_connection_backpressure
+// SPEC-MAP: S-4 | 4. 重试与副作用安全 | assert_retry_and_side_effect_safety
+// SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
 
 use std::time::Duration;
 
@@ -50,7 +51,7 @@ fn assert_positioning() {
     );
 }
 
-/// S-2：配置治理——builder / from_env / from_toml / from_url 四入口 + `ENV_*` 常量 +
+/// S-2：配置治理——builder / `from_env` / `from_toml` / `from_url` 四入口 + `ENV_*` 常量 +
 /// 校验 fail-fast + 凭据只经 env / builder 注入（TOML 拒绝明文 password）+ 脱敏。
 #[test]
 fn assert_config_governance() {

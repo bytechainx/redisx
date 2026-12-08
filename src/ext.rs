@@ -91,8 +91,7 @@ pub fn generate_lock_token() -> String {
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|delta| delta.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |delta| delta.as_nanos());
     format!("lk-{nanos:x}-{:x}-{seq:x}", std::process::id())
 }
 
@@ -109,22 +108,22 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 }
 
 /// 释放锁 Lua：仅 owner 可 `DEL`。
-const RELEASE_LUA: &str = r#"
+const RELEASE_LUA: &str = r"
 if redis.call('GET', KEYS[1]) == ARGV[1] then
   return redis.call('DEL', KEYS[1])
 else
   return 0
 end
-"#;
+";
 
 /// 续租 Lua：仅 owner 可 `PEXPIRE`。
-const EXTEND_LUA: &str = r#"
+const EXTEND_LUA: &str = r"
 if redis.call('GET', KEYS[1]) == ARGV[1] then
   return redis.call('PEXPIRE', KEYS[1], ARGV[2])
 else
   return 0
 end
-"#;
+";
 
 impl RedisClient {
     /// 执行 Lua 脚本（固定脚本体 + KEYS/ARGV；禁止拼接不可信输入进脚本源）。
@@ -657,7 +656,7 @@ mod tests {
     #[tokio::test]
     async fn pipeline_ttl_is_validated_and_empty_is_noop() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         client.pipeline_set(&[], None).await.expect("空 pipeline");
         assert_eq!(calls.load(Ordering::SeqCst), 0);
         let err = client
@@ -671,7 +670,7 @@ mod tests {
     #[tokio::test]
     async fn lock_and_script_paths_reach_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         let err = client
             .lock_acquire("lk", Duration::from_secs(1))
             .await
@@ -795,12 +794,14 @@ mod tests {
             Err(RedisError::Internal(_))
         ));
 
-        assert!(redis_value_as_strings(&redis::Value::Nil)
-            .expect("nil array")
-            .is_empty());
-        assert!(redis_value_as_strings(&redis::Value::Array(vec![]))
-            .expect("empty array")
-            .is_empty());
+        assert_eq!(
+            redis_value_as_strings(&redis::Value::Nil).expect("nil array"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            redis_value_as_strings(&redis::Value::Array(vec![])).expect("empty array"),
+            Vec::<String>::new()
+        );
         assert_eq!(
             redis_value_as_strings(&redis::Value::Int(42)).expect("scalar int"),
             vec!["42".to_owned()]
@@ -836,7 +837,7 @@ mod tests {
     #[tokio::test]
     async fn typed_lua_wrappers_validate_inputs_before_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = RedisPool::test_probe(calls.clone()).client();
+        let client = RedisPool::test_probe(Arc::clone(&calls)).client();
         assert!(matches!(
             client.eval_script_string("  ", &[], &[]).await,
             Err(RedisError::Config(_))

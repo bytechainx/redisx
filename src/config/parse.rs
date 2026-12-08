@@ -96,6 +96,8 @@ pub(super) fn validate_seed(seed: &str) -> RedisResult<()> {
         return Err(RedisError::Config("种子节点不能为空字符串".to_owned()));
     }
     if seed.starts_with("redis://") || seed.starts_with("rediss://") {
+        use redis::IntoConnectionInfo;
+
         let parsed =
             url::Url::parse(seed).map_err(|e| RedisError::Config(format!("非法节点 URL: {e}")))?;
         if parsed.host_str().unwrap_or("").is_empty() {
@@ -104,7 +106,6 @@ pub(super) fn validate_seed(seed: &str) -> RedisResult<()> {
         if url_has_insecure_param(&parsed) {
             return Err(RedisError::Config("拒绝 insecure TLS 节点 URL".to_owned()));
         }
-        use redis::IntoConnectionInfo;
         let info = seed
             .into_connection_info()
             .map_err(|_| RedisError::Config("非法节点 URL".to_owned()))?;

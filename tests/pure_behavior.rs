@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! 纯函数行为集成测试：错误映射与可重试判定、重试退避计算、锁令牌生成/校验、
 //! `TxCmd` 构造、Stream 条目查询、重试安全分类。
@@ -127,7 +128,7 @@ fn retry_backoff_is_exponential_capped_and_deterministic() {
 
     // 固定间隔策略
     let fixed = RetryConfig::fixed(3, Duration::from_millis(25));
-    assert_eq!(fixed.multiplier(), 1.0);
+    assert_eq!(fixed.multiplier().to_bits(), 1.0_f64.to_bits());
     assert_eq!(fixed.backoff_for(1), Duration::from_millis(25));
     assert_eq!(fixed.backoff_for(10), Duration::from_millis(25));
 
@@ -138,8 +139,8 @@ fn retry_backoff_is_exponential_capped_and_deterministic() {
     assert_eq!(custom.backoff_for(3), Duration::from_millis(90));
     for bad in [0.0_f64, -2.0, f64::NAN, f64::INFINITY] {
         assert_eq!(
-            custom.clone().with_multiplier(bad).multiplier(),
-            1.0,
+            custom.clone().with_multiplier(bad).multiplier().to_bits(),
+            1.0_f64.to_bits(),
             "bad={bad}"
         );
     }
@@ -363,8 +364,8 @@ fn transaction_command_construction() {
     assert_eq!(get.command_name(), "GET");
     assert_eq!(get.key(), "read-key");
 
-    // 不可变借用后再 clone，说明描述结构是值语义
-    let batch = [set.clone(), del, incr, get];
+    // 不可变借用后再构造批量，说明描述结构是值语义
+    let batch = [set, del, incr, get];
     let cloned = batch.to_vec();
     assert_eq!(cloned, batch);
     assert_eq!(

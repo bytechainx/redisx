@@ -248,7 +248,7 @@ impl RetryConfig {
         x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         x ^= x >> 31;
-        let permille = (x % 1001) as u32;
+        let permille = u32::try_from(x % 1001).unwrap_or(0);
         let factor = 0.5 + f64::from(permille) / 2000.0;
         backoff.mul_f64(factor)
     }
@@ -349,7 +349,7 @@ mod tests {
     #[test]
     fn fixed_backoff_is_constant() {
         let cfg = RetryConfig::fixed(3, Duration::from_millis(7));
-        assert_eq!(cfg.multiplier(), 1.0);
+        assert_eq!(cfg.multiplier().to_bits(), 1.0_f64.to_bits());
         assert_eq!(cfg.backoff_for(1), Duration::from_millis(7));
         assert_eq!(cfg.backoff_for(9), Duration::from_millis(7));
     }
@@ -364,8 +364,8 @@ mod tests {
 
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert_eq!(
-                cfg.clone().with_multiplier(bad).multiplier(),
-                1.0,
+                cfg.clone().with_multiplier(bad).multiplier().to_bits(),
+                1.0_f64.to_bits(),
                 "bad={bad}"
             );
         }

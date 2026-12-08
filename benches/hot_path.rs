@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "基准测试允许直接断言与异常中止"
 )]
 //! redisx 热路径基准测试。
 //!
@@ -61,8 +62,11 @@ fn main() {
         black_box(i);
     }
     let elapsed = start.elapsed();
-    println!(
-        "bench_redisx_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
-        elapsed / n
-    );
+    #[expect(clippy::print_stdout, reason = "基准测试需要向标准输出打印耗时统计")]
+    {
+        println!(
+            "bench_redisx_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
+            elapsed / n
+        );
+    }
 }

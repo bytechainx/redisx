@@ -268,7 +268,7 @@ mod tests {
     #[tokio::test]
     async fn xadd_requires_fields_and_id() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         let err = client.xadd("s", &[]).await.expect_err("空 fields");
         assert!(matches!(err, RedisError::Config(_)));
         let err = client
@@ -292,7 +292,7 @@ mod tests {
     #[tokio::test]
     async fn empty_id_lists_short_circuit() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         assert_eq!(client.xdel("s", &[]).await.expect("空 ids"), 0);
         assert_eq!(client.xack("s", "g", &[]).await.expect("空 ids"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -305,7 +305,7 @@ mod tests {
     #[tokio::test]
     async fn stream_commands_enter_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let client = probe(calls.clone());
+        let client = probe(Arc::clone(&calls));
         let _ = client.xadd("s", &[("f", b"v")]).await;
         let _ = client
             .xadd_with_id("s", "1700000000000-0", &[("f", b"v")])

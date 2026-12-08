@@ -268,6 +268,10 @@ impl RedisConfigBuilder {
 
     /// 设置 TLS 开关（开启后强制证书校验，拒绝 insecure）。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "冻结的公开配置 builder 开关方法，调用方已按 tls(bool) 使用"
+    )]
     pub fn tls(mut self, tls: bool) -> Self {
         self.inner.tls = tls;
         self

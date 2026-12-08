@@ -300,10 +300,10 @@ impl RedisConfig {
                 .into_connection_info()
                 .map_err(|_| RedisError::Config("非法节点 URL".to_owned()))?;
             if self.username.is_some() {
-                info.redis.username = self.username.clone();
+                info.redis.username.clone_from(&self.username);
             }
             if self.password.is_some() {
-                info.redis.password = self.password.clone();
+                info.redis.password.clone_from(&self.password);
             }
             info.redis.db = self.db;
             if self.tls {
@@ -332,7 +332,7 @@ impl RedisConfig {
                 db: self.db,
                 username: self.username.clone(),
                 password: self.password.clone(),
-                protocol: Default::default(),
+                protocol: redis::ProtocolVersion::default(),
             },
         })
     }
@@ -368,7 +368,7 @@ mod tests {
 
     fn secret() -> String {
         // 密码一律由非字面量源构造，避免硬编码凭据
-        (0..12).map(|i| char::from(b'a' + (i % 26) as u8)).collect()
+        (0_u8..12).map(|i| char::from(b'a' + (i % 26))).collect()
     }
 
     #[test]
@@ -475,7 +475,6 @@ mod tests {
         assert_eq!(cfg.tcp_keepalive(), Some(Duration::from_secs(15)));
 
         let cleared = cfg
-            .clone()
             .to_builder()
             .clear_username()
             .clear_password()
@@ -716,12 +715,7 @@ R/XOYZsjQk8fEvtmT3yP3xsb8mY=
         assert!(debug.contains("***"), "password must be redacted: {debug}");
         assert!(!debug.contains(&secret), "leaked password: {debug}");
 
-        let cleared = cfg
-            .clone()
-            .to_builder()
-            .clear_tls_ca_file()
-            .build()
-            .expect("clear");
+        let cleared = cfg.to_builder().clear_tls_ca_file().build().expect("clear");
         assert!(cleared.tls_ca_file().is_none());
 
         // 未启用 tls 时拒绝 tls_ca_file

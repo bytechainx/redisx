@@ -21,6 +21,10 @@ use crate::error::RedisError;
 /// `ResponseError` / `ExtensionError` 的语义差异只体现在错误文本中，因此对这两类额外做
 /// 文本判定（`LOADING` / `TRYAGAIN` / `NOAUTH` / `WRONGPASS` / `READONLY`）。
 #[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "冻结的公开错误映射签名，用于 Result::map_err(map_redis_error) 消费值"
+)]
 pub fn map_redis_error(err: redis::RedisError) -> RedisError {
     use redis::ErrorKind as Rk;
 

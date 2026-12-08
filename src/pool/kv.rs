@@ -1,18 +1,17 @@
 //! 单命令原语集合（被 `RedisPool` / `RedisPoolPermit` / `RedisClient` 共用）。
 
-use super::*;
+use super::{map_redis_result, AsyncCommands, Duration, RedisBackend, RedisError, RedisResult};
 
 /// 校验 TTL：`None` 合法；0 或小于 1ms 非法。
 pub(crate) fn validate_ttl(ttl: Option<Duration>) -> RedisResult<()> {
     match ttl {
-        None => Ok(()),
         Some(ttl) if ttl.is_zero() => Err(RedisError::Config(
             "TTL 不能为 0（Some(0) 视为非法）".to_owned(),
         )),
         Some(ttl) if ttl.as_millis() == 0 => {
             Err(RedisError::Config("TTL 过短（小于 1ms）".to_owned()))
         }
-        Some(_) => Ok(()),
+        None | Some(_) => Ok(()),
     }
 }
 

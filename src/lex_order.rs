@@ -11,13 +11,13 @@
 /// 对任意 `a < b`，恒有 `encode_i64_lex(a) < encode_i64_lex(b)`（按字节切片字典序）。
 #[must_use]
 pub const fn encode_i64_lex(v: i64) -> [u8; 8] {
-    ((v as u64) ^ (1_u64 << 63)).to_be_bytes()
+    (v.cast_unsigned() ^ (1_u64 << 63)).to_be_bytes()
 }
 
 /// 将 [`encode_i64_lex`] 产出的 8 字节数组无损还原为原始 `i64`。
 #[must_use]
 pub const fn decode_i64_lex(bytes: &[u8; 8]) -> i64 {
-    (u64::from_be_bytes(*bytes) ^ (1_u64 << 63)) as i64
+    (u64::from_be_bytes(*bytes) ^ (1_u64 << 63)).cast_signed()
 }
 
 /// 将有符号 `i128` 编码为严格保序的 16 字节大端数组（翻转最高符号位）。
@@ -25,13 +25,13 @@ pub const fn decode_i64_lex(bytes: &[u8; 8]) -> i64 {
 /// 对任意 `a < b`，恒有 `encode_i128_lex(a) < encode_i128_lex(b)`（按字节切片字典序）。
 #[must_use]
 pub const fn encode_i128_lex(v: i128) -> [u8; 16] {
-    ((v as u128) ^ (1_u128 << 127)).to_be_bytes()
+    (v.cast_unsigned() ^ (1_u128 << 127)).to_be_bytes()
 }
 
 /// 将 [`encode_i128_lex`] 产出的 16 字节数组无损还原为原始 `i128`。
 #[must_use]
 pub const fn decode_i128_lex(bytes: &[u8; 16]) -> i128 {
-    (u128::from_be_bytes(*bytes) ^ (1_u128 << 127)) as i128
+    (u128::from_be_bytes(*bytes) ^ (1_u128 << 127)).cast_signed()
 }
 
 /// 构造带 8 字节保序整数前缀与稳定身份 `tie_breaker` 的 ZSET 字典序成员。

@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
 //! 公共 API 表面集成测试：类型存在性、`Send + Sync` 约束、默认 feature 导出。
 
@@ -152,11 +153,10 @@ async fn public_async_entrypoints_are_usable() {
     assert!(client.pipe_exec(&[TxCmd::get("k")]).await.is_err());
     // 空批量短路：未建连也返回 Ok，不触网。
     assert_eq!(client.del_many(&[]).await.expect("空 del_many"), 0);
-    assert!(client
-        .pipe_exec(&[])
-        .await
-        .expect("空 pipe_exec")
-        .is_empty());
+    assert_eq!(
+        client.pipe_exec(&[]).await.expect("空 pipe_exec"),
+        Vec::new()
+    );
     assert!(client
         .multi_exec(&[TxCmd::set("k", b"v".to_vec())])
         .await

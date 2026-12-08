@@ -101,7 +101,7 @@ impl RedisConfig {
             .map(|v| v.trim())
             .filter(|v| !v.is_empty())
         {
-            self.addr = addr.to_owned();
+            addr.clone_into(&mut self.addr);
         }
         if let Some(nodes) = wire.nodes.as_ref() {
             let parsed = match nodes {
