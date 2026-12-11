@@ -122,7 +122,9 @@ impl RedisPubSub {
         )?;
         Ok(())
     }
+}
 
+impl RedisPubSub {
     /// 取出消息流（只能调用一次）。连接断开时流静默结束，不产出错误项。
     ///
     /// # Errors

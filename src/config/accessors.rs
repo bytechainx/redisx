@@ -53,7 +53,9 @@ impl RedisConfig {
     pub fn mode(&self) -> RedisMode {
         self.mode
     }
+}
 
+impl RedisConfig {
     /// 建连超时。
     #[must_use]
     pub fn connect_timeout(&self) -> Duration {
@@ -119,7 +121,9 @@ impl RedisConfig {
     pub fn command_lanes(&self) -> usize {
         self.max_in_flight
     }
+}
 
+impl RedisConfig {
     /// 是否配置了非空密码（不暴露明文）。
     #[must_use]
     pub fn has_password(&self) -> bool {

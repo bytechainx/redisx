@@ -18,7 +18,9 @@
 ```text
 src/
 ├── lib.rs        # 入口：模块声明 + 受控 re-export
-├── client.rs     # RedisClient：KV、Hash/List/Set/ZSet、Streams、事务、Lua、分布式锁
+├── client.rs     # RedisClient：连接入口、调用预算和重试路由
+├── client/
+│   └── kv.rs        # 客户端键值命令与单次执行
 ├── config.rs     # RedisConfig 门面：RedisMode / RedisConfig 定义 + ENV_* 常量、
 │                 # Default/Debug、validate、连接信息构造、内联测试
 ├── config/
@@ -28,19 +30,28 @@ src/
 │   └── wire.rs      # TOML / serde wire 形态与 apply_wire 字段映射
 ├── error.rs      # RedisError（is_retryable）/ RedisResult
 ├── error_map.rs  # map_redis_error / map_redis_result 错误映射
-├── ext.rs        # RedisLock / generate_lock_token / lock_token_matches
+├── ext.rs        # Lua、Pipeline、锁的私有模块入口及锁类型重导出
+├── ext/
+│   ├── lock.rs      # 锁令牌、fencing、获取、释放与续租
+│   ├── pipeline.rs  # 批量 SET/PSETEX
+│   ├── script.rs    # Lua 执行、脚本缓存与 ACL 回退
+│   └── script_value.rs # Lua 返回值转换
+├── lex_order.rs  # 有序集合成员与定宽整数的字典序编码
 ├── pool.rs       # RedisPool 门面：RedisPoolStats/MetricsSnapshot/Health、RedisPoolPermit、
 │                 # 契约方法 + 内联测试
 ├── pool/
 │   ├── backend.rs   # RedisBackend（ConnectionLike 实现）与 connection_manager_config
 │   ├── connect.rs   # connect_standalone / connect_cluster / connect_sentinel
+│   ├── execution.rs # 命令执行入口与排队/执行预算
 │   ├── kv.rs        # 单命令原语集合（被 Pool / Permit / Client 共用）
 │   ├── lifecycle.rs # connect / new / connect_from_env 与 from_parts / acquire_with_timeout
 │   └── permit.rs    # RedisPoolPermit 的执行与 deadline 语义
 ├── pubsub.rs     # RedisPubSub / RedisPubSubMessage（feature = "pubsub"）
 ├── resilience.rs # RetryConfig / with_retry / RedisOperation / RedisRetrySafety / RedisAtomicity
-├── streams.rs    # StreamEntry
-├── structures.rs # 核心数据结构命令封装
+├── streams.rs    # StreamEntry 与 Streams 命令
+├── structures.rs # Hash、List、Set 命令与有序集合模块声明
+├── structures/
+│   └── sorted_set.rs # 有序集合的单成员与批量命令
 ├── transaction.rs# MULTI/EXEC 与 PIPELINE 的 RedisClient 入口（impl 块）
 └── tx_cmd.rs     # TxCmd 事务/管道命令类型（叶子模块，破 client→pool→transaction→client 环）
 

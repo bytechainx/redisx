@@ -214,7 +214,9 @@ impl RetryConfig {
     pub fn deadline(&self) -> Option<Duration> {
         self.deadline
     }
+}
 
+impl RetryConfig {
     /// 第 `attempt` 次尝试失败后的确定性退避（不含抖动）。
     ///
     /// `attempt = 0` 返回零；`attempt = 1` 返回 `initial_backoff`；之后按倍率增长并以

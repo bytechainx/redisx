@@ -98,7 +98,9 @@ impl RedisPoolPermit {
         })
         .await
     }
+}
 
+impl RedisPoolPermit {
     /// `INCRBY`（`delta = 1` 即 `INCR`）；返回自增后的值。
     ///
     /// # Errors
@@ -154,7 +156,9 @@ impl RedisPoolPermit {
         let budget = self.inner.command_timeout;
         self.run_timed(Instant::now(), budget, kv::ping).await
     }
+}
 
+impl RedisPoolPermit {
     /// `MGET`；返回与 `keys` 等长对齐的 `Vec<Option<Vec<u8>>>`，缺失位为 `None`。
     ///
     /// 空入参返回空结果，不触碰连接。

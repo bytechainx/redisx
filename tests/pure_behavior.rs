@@ -1,3 +1,6 @@
+//! 纯函数行为集成测试：错误映射与可重试判定、重试退避计算、锁令牌生成/校验、
+//! `TxCmd` 构造、Stream 条目查询、重试安全分类。
+
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -5,8 +8,6 @@
     clippy::unreachable,
     reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
-//! 纯函数行为集成测试：错误映射与可重试判定、重试退避计算、锁令牌生成/校验、
-//! `TxCmd` 构造、Stream 条目查询、重试安全分类。
 
 use std::time::Duration;
 

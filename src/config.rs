@@ -177,9 +177,7 @@ impl RedisConfig {
     ///
     /// # Errors
     ///
-    /// 地址/种子非法、模式与必填项不匹配（Cluster 非 0 库、Sentinel 缺 master）、
-    /// 超时为零、`max_in_flight == 0`、`max_cluster_redirects == 0` 等返回
-    /// [`RedisError::Config`]。
+    /// 地址、拓扑或连接参数校验失败时返回 [`RedisError::Config`]。
     pub fn validate(&self) -> RedisResult<()> {
         let has_addr = !self.addr.trim().is_empty();
         let has_nodes = !self.nodes.is_empty();
@@ -268,7 +266,9 @@ impl RedisConfig {
         }
         Ok(())
     }
+}
 
+impl RedisConfig {
     /// 为每个种子构造 `ConnectionInfo`（共享认证 / TLS / db 策略）。
     pub(crate) fn seed_connection_infos(&self) -> RedisResult<Vec<redis::ConnectionInfo>> {
         let seeds = self.seed_nodes()?;

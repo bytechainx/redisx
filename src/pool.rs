@@ -7,8 +7,11 @@
 //! [`RedisPool`] 本身只维护连接与背压；具体命令既可以走池上的便捷方法，也可以通过
 //! [`RedisPool::acquire`] 取一个 [`RedisPoolPermit`]（占用一个命令 lane）后连续执行，
 //! 从而让排队、超时与指标统计保持一致。
+// [INPUT]: 依赖拓扑后端、连接生命周期和命令许可。
+// [OUTPUT]: 提供 RedisPool、RedisPoolPermit、健康状态和运行指标。
+// [POS]: 持有池共享状态，委托 execution 分配连接执行预算。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
-use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -175,7 +178,9 @@ impl RedisPool {
             mode: self.inner.config.mode(),
         })
     }
+}
 
+impl RedisPool {
     /// `GET`；缺失返回 `Ok(None)`。
     ///
     /// # Errors
@@ -248,7 +253,9 @@ impl RedisPool {
     pub async fn ttl(&self, key: &str) -> RedisResult<Option<Duration>> {
         self.acquire().await?.ttl(key).await
     }
+}
 
+impl RedisPool {
     /// `MGET`；转发 [`RedisPoolPermit::mget`]，返回与 `keys` 等长对齐的结果。
     ///
     /// # Errors
@@ -284,7 +291,9 @@ impl RedisPool {
     pub async fn pipe_exec(&self, cmds: &[TxCmd]) -> RedisResult<Vec<redis::Value>> {
         self.acquire().await?.pipe_exec(cmds).await
     }
+}
 
+impl RedisPool {
     /// 当前统计。
     #[must_use]
     pub fn stats(&self) -> RedisPoolStats {
@@ -345,7 +354,9 @@ impl RedisPool {
     pub fn is_closed(&self) -> bool {
         self.inner.closed.load(Ordering::Acquire)
     }
+}
 
+impl RedisPool {
     /// Liveness：已建连且未关闭（不访问网络）。
     #[must_use]
     pub fn liveness(&self) -> bool {
@@ -401,77 +412,11 @@ impl RedisPool {
         }
         RedisPubSub::connect_config(self.inner.config.clone(), channels).await
     }
-
-    pub(crate) async fn with_conn<F, Fut, T>(&self, f: F) -> RedisResult<T>
-    where
-        F: FnOnce(RedisBackend) -> Fut,
-        Fut: Future<Output = RedisResult<T>>,
-    {
-        self.run(None, f).await
-    }
-
-    pub(crate) async fn with_conn_budget<F, Fut, T>(
-        &self,
-        command_budget: Duration,
-        f: F,
-    ) -> RedisResult<T>
-    where
-        F: FnOnce(RedisBackend) -> Fut,
-        Fut: Future<Output = RedisResult<T>>,
-    {
-        self.run(Some(command_budget), f).await
-    }
-
-    pub(crate) async fn with_conn_total_deadline<F, Fut, T>(
-        &self,
-        total: Duration,
-        f: F,
-    ) -> RedisResult<T>
-    where
-        F: FnOnce(RedisBackend) -> Fut,
-        Fut: Future<Output = RedisResult<T>>,
-    {
-        if total.is_zero() {
-            return Err(RedisError::Timeout("redis 调用总 deadline 为 0".to_owned()));
-        }
-        self.run_total(Some(total), f).await
-    }
-
-    async fn run<F, Fut, T>(&self, command_budget: Option<Duration>, f: F) -> RedisResult<T>
-    where
-        F: FnOnce(RedisBackend) -> Fut,
-        Fut: Future<Output = RedisResult<T>>,
-    {
-        if let Some(budget) = command_budget {
-            if budget.is_zero() {
-                return Err(RedisError::Timeout("redis 命令预算为 0".to_owned()));
-            }
-        }
-        let permit = self.acquire().await?;
-        permit
-            .execute_with_budget(Instant::now(), command_budget, f)
-            .await
-    }
-
-    async fn run_total<F, Fut, T>(&self, total: Option<Duration>, f: F) -> RedisResult<T>
-    where
-        F: FnOnce(RedisBackend) -> Fut,
-        Fut: Future<Output = RedisResult<T>>,
-    {
-        let started_at = Instant::now();
-        let acquire_budget = match total {
-            Some(total) => total.min(self.inner.acquire_timeout),
-            None => self.inner.acquire_timeout,
-        };
-        let permit = self.acquire_with_timeout(acquire_budget).await?;
-        permit
-            .execute_with_total_deadline(started_at, total, f)
-            .await
-    }
 }
 
 mod backend;
 mod connect;
+mod execution;
 /// 单命令原语集合（被 `RedisPool` / `RedisPoolPermit` / `RedisClient` 共用）。
 pub(crate) mod kv;
 mod lifecycle;

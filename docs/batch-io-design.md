@@ -74,7 +74,7 @@ pub async fn del_many(&self, keys: &[&str]) -> RedisResult<i64>;
 ### 3.5 语义备注
 
 - `mget` 返回 `Vec<Option<Vec<u8>>>`，与 keys 等长对齐，缺失位 `None`。
-- `mset` 无 TTL；需要 TTL 的批量写走 `RedisClient::pipeline_set`（见 `src/ext.rs`；`TxCmd` 不含 TTL 变体）。
+- `mset` 无 TTL。需要 TTL 的批量写走 `RedisClient::pipeline_set`，实现位于 `src/ext/pipeline.rs`。`TxCmd` 不含 TTL 变体。
 - `del_many` 返回实际删除的 key 数（`i64`），与单 `del` 的 `bool` 不同——
   批量语义用计数，与 Redis DEL 原生返回一致。
 

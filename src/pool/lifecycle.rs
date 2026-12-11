@@ -102,7 +102,9 @@ impl RedisPool {
             }),
         }
     }
+}
 
+impl RedisPool {
     pub(super) async fn acquire_with_timeout(
         &self,
         budget: Duration,

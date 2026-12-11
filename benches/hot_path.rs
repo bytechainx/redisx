@@ -1,3 +1,8 @@
+//! redisx 热路径基准测试。
+//!
+//! 覆盖「配置构建 → 校验 → 端点展示脱敏 → 重试安全分类」的离线路径，
+//! 不连接真实 Redis 服务。运行：`cargo bench`（加 `-- --quick` 缩减迭代数）。
+
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -5,10 +10,7 @@
     clippy::unreachable,
     reason = "基准测试允许直接断言与异常中止"
 )]
-//! redisx 热路径基准测试。
-//!
-//! 覆盖「配置构建 → 校验 → 端点展示脱敏 → 重试安全分类」的离线路径，
-//! 不连接真实 Redis 服务。运行：`cargo bench`（加 `-- --quick` 缩减迭代数）。
+
 use std::hint::black_box;
 use std::time::Instant;
 

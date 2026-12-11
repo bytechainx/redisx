@@ -1,10 +1,3 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    reason = "集成测试允许断言式 unwrap/expect/panic"
-)]
 //! live 真连服端到端测试（redisx，覆盖全部公开接口）。
 //!
 //! 全部用例 `#[ignore]`，默认不跑（CI 行为不变）。本地显式运行：
@@ -39,6 +32,14 @@
 //!
 //! 键名纪律：所有 key / 频道一律用唯一前缀 `bytechainx:e2e:<pid>:<nanos>:`，
 //! 用例尾尽力 DEL 清理；绝不 FLUSHDB / FLUSHALL、绝不动他人 key。
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 
 use std::panic::AssertUnwindSafe;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

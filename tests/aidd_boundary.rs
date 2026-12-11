@@ -1,3 +1,8 @@
+//! AIDD 对抗 / 边界用例（特性 002）。
+//!
+//! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
+//! 全部离线，不依赖真实 Redis。
+
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -5,10 +10,6 @@
     clippy::unreachable,
     reason = "集成测试允许断言式 unwrap/expect/panic"
 )]
-//! AIDD 对抗 / 边界用例（特性 002）。
-//!
-//! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
-//! 全部离线，不依赖真实 Redis。
 
 // AIDD: toml_plaintext_password_is_rejected_and_not_leaked | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据只经 env/builder 注入、错误不回显配置原文 | 结论=保留
 // AIDD: insecure_tls_and_unix_socket_rejected | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 拒绝 insecure TLS / Unix socket | 结论=保留

@@ -53,7 +53,9 @@ impl RedisConfig {
         cfg.validate()?;
         Ok(cfg)
     }
+}
 
+impl RedisConfig {
     /// 从 `redis://` / `rediss://` URL 解析配置。
     ///
     /// `rediss://` 会置位 [`RedisConfig::tls`]；`insecure` TLS 与 Unix socket 一律拒绝。
@@ -109,7 +111,9 @@ impl RedisConfig {
         }
         builder.build()
     }
+}
 
+impl RedisConfig {
     /// 从环境变量加载配置并校验。
     ///
     /// 优先级：
@@ -265,7 +269,9 @@ impl RedisConfigBuilder {
         self.inner.db = db;
         self
     }
+}
 
+impl RedisConfigBuilder {
     /// 设置 TLS 开关（开启后强制证书校验，拒绝 insecure）。
     #[must_use]
     #[expect(
@@ -332,7 +338,9 @@ impl RedisConfigBuilder {
         self.inner.max_in_flight = lanes;
         self
     }
+}
 
+impl RedisConfigBuilder {
     /// 设置客户端名称。
     #[must_use]
     pub fn client_name(mut self, name: impl Into<String>) -> Self {

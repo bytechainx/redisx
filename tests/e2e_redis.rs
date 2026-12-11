@@ -1,10 +1,3 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    reason = "集成测试允许断言式 unwrap/expect/panic"
-)]
 //! E2E（redisx）：离线 fail-closed + 真连公开面全程。
 //!
 //! 真连凭据只从进程环境 `FOUNDATIONX_REDISX_*` / `REDIS_URL` 读取。
@@ -16,6 +9,14 @@
 //! CARGO_TARGET_DIR=/home/workspace/bytechainx/.agents/cache/cargo/wt/redisx \
 //!   cargo test --test e2e_redis -- --include-ignored --test-threads=1
 //! ```
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 
 use std::collections::BTreeSet;
 use std::io::Error as IoError;

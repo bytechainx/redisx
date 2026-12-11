@@ -86,7 +86,9 @@ impl RedisClient {
         })
         .await
     }
+}
 
+impl RedisClient {
     /// `XRANGE key start end [COUNT n]`。
     ///
     /// # Errors
@@ -142,7 +144,9 @@ impl RedisClient {
         })
         .await
     }
+}
 
+impl RedisClient {
     /// `XREAD BLOCK <ms> [COUNT n] STREAMS key id`（单流）。
     ///
     /// 使用阻塞命令预算 `command_timeout.max(block + 1s)`，避免与常规命令超时冲突；

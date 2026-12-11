@@ -1,10 +1,3 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    reason = "集成测试允许断言式 unwrap/expect/panic"
-)]
 //! TDD 行为契约（特性 002）。
 //!
 //! 入口集合 = `specs/features/002-public-api-compliance-and-test-tiers/contracts/public-api-contract.md`
@@ -17,6 +10,14 @@
 //! 其四个批量入口的运行期行为探测由 `tests/live_redis.rs` 的
 //! `live_batch_io_permit_pool_and_pipe`（`#[ignore]`，需真实 Redis）承担；
 //! 离线侧以 `permit_batch_api_surface_contract` 编译期钉住方法签名存在性。
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 
 // TDD-PROBE: RedisConfig::from_env | 变异：忽略 REDIS_URL 优先级恒读散字段 | 红=from_env_defaults_and_url_override | 绿=from_env_defaults_and_url_override
 // TDD-PROBE: RedisConfig::from_toml | 变异：放行非法 mode 字面量 | 红=from_toml_parses_and_rejects_invalid | 绿=from_toml_parses_and_rejects_invalid
