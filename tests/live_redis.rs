@@ -3,7 +3,7 @@
 //! 全部用例 `#[ignore]`，默认不跑（CI 行为不变）。本地显式运行：
 //!
 //! ```bash
-//! set -a; source /home/workspace/bytechainx/.config/redisx.env; set +a
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/redisx.toml)"
 //! cd <crate 根>
 //! CARGO_TARGET_DIR=/home/workspace/bytechainx/.agents/cache/cargo/target \
 //!   cargo test --test live_redis -- --ignored --test-threads=1

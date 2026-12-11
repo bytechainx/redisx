@@ -1,10 +1,10 @@
 //! E2E（redisx）：离线 fail-closed + 真连公开面全程。
 //!
 //! 真连凭据只从进程环境 `FOUNDATIONX_REDISX_*` / `REDIS_URL` 读取。
-//! 本机注入：工作区根 `.config/redisx.env`（禁止入库）。
+//! 本机注入：工作区根 `.config/redisx.toml`（禁止入库）。
 //!
 //! ```bash
-//! set -a; . /home/workspace/bytechainx/.config/redisx.env; set +a
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/redisx.toml)"
 //! cd /home/workspace/bytechainx/.worktrees/redisx/e2e-public-api
 //! CARGO_TARGET_DIR=/home/workspace/bytechainx/.agents/cache/cargo/wt/redisx \
 //!   cargo test --test e2e_redis -- --include-ignored --test-threads=1
