@@ -3,7 +3,7 @@
 # 将 Rust 模板切回 rust-v2.1.yml，并移除 RUST_V22_TEMPLATE_REF、RUST_V22_LINKER 和 GIT_GOV_GATE_ZERO_WORKTREE。
 include:
   - project: "xhyperium/workspace"
-    ref: "5afe94dbb778d7b1f23f68dc53277f9b24aa205c"
+    ref: "af5e6828cc101c9175f1e302a5c006b8df9520ab"
     file:
       - "/.gitlab/ci/templates/governance.yml"
       - "/.gitlab/ci/templates/rust-v2.2.yml"
@@ -11,7 +11,7 @@ include:
 variables:
   CARGO_TERM_COLOR: "always"
   MSRV: "1.88"
-  RUST_V22_TEMPLATE_REF: "5afe94dbb778d7b1f23f68dc53277f9b24aa205c"
+  RUST_V22_TEMPLATE_REF: "af5e6828cc101c9175f1e302a5c006b8df9520ab"
   RUST_V22_LINKER: "lld"
   GIT_GOV_GATE_ZERO_WORKTREE: "true"
 
