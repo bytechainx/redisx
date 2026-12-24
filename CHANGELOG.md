@@ -8,11 +8,25 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### 新增
+
+- `lex_order` 提供翻转符号位的 `i64` / `i128` 字典序编码与 ZSET 成员编码。
+
+### 测试
+
+- 补充真实 TLS 端点与自定义 CA 测试支持。
+
+### 变更
+
+- 拆分 Lua、Pipeline 与锁扩展模块，更新 BeautifulRust lint 基线及 CI 模板。
+
+## [0.2.0] - 2026-12-03
+
 ### 修复
 
 - 当 ACL 拒绝 `SCRIPT LOAD` 或 `EVALSHA` 时，`RedisClient::eval_script` 回退到单条 `EVAL`，允许具有 `EVAL` 权限的账号原子执行脚本。
-
-## [0.2.0] - 2026-12-03
 
 ### 破坏性变更
 
