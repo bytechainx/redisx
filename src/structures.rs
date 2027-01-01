@@ -82,11 +82,7 @@ impl RedisClient {
         let fields: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
         self.with_pool_conn(move |mut conn| async move {
             map_redis_result(
-                redis::cmd("HMGET")
-                    .arg(&key)
-                    .arg(fields.as_slice())
-                    .query_async(&mut conn)
-                    .await,
+                redis::cmd("HMGET").arg(&key).arg(fields.as_slice()).query_async(&mut conn).await,
             )
         })
         .await
@@ -107,17 +103,11 @@ impl RedisClient {
             return Ok(0);
         }
         let key = key.to_owned();
-        let items: Vec<(String, Vec<u8>)> = items
-            .iter()
-            .map(|(field, value)| ((*field).to_owned(), (*value).to_vec()))
-            .collect();
+        let items: Vec<(String, Vec<u8>)> =
+            items.iter().map(|(field, value)| ((*field).to_owned(), (*value).to_vec())).collect();
         self.with_pool_conn(move |mut conn| async move {
             map_redis_result(
-                redis::cmd("HSET")
-                    .arg(&key)
-                    .arg(items.as_slice())
-                    .query_async(&mut conn)
-                    .await,
+                redis::cmd("HSET").arg(&key).arg(items.as_slice()).query_async(&mut conn).await,
             )
         })
         .await
@@ -247,18 +237,11 @@ impl RedisClient {
     ) -> RedisResult<Option<(String, Vec<u8>)>> {
         let seconds = timeout.as_secs().max(1);
         let key = key.to_owned();
-        let budget = self
-            .pool()
-            .command_timeout()
-            .max(timeout + std::time::Duration::from_secs(1));
+        let budget = self.pool().command_timeout().max(timeout + std::time::Duration::from_secs(1));
         self.pool()
             .with_conn_budget(budget, move |mut conn| async move {
                 map_redis_result(
-                    redis::cmd("BLPOP")
-                        .arg(&key)
-                        .arg(seconds)
-                        .query_async(&mut conn)
-                        .await,
+                    redis::cmd("BLPOP").arg(&key).arg(seconds).query_async(&mut conn).await,
                 )
             })
             .await
@@ -387,10 +370,7 @@ mod tests {
     async fn structure_commands_enter_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = RedisPool::test_probe(Arc::clone(&calls)).client();
-        let err = client
-            .hset("k", "f", b"v".to_vec())
-            .await
-            .expect_err("probe");
+        let err = client.hset("k", "f", b"v".to_vec()).await.expect_err("probe");
         assert!(matches!(err, RedisError::Connection(_)), "{err}");
         let _ = client.hget("k", "f").await;
         let _ = client.hgetall("k").await;
@@ -399,9 +379,7 @@ mod tests {
         let _ = client.rpush("k", b"v".to_vec()).await;
         let _ = client.lpop("k").await;
         let _ = client.lrange("k", 0, -1).await;
-        let _ = client
-            .blpop("k", std::time::Duration::from_millis(10))
-            .await;
+        let _ = client.blpop("k", std::time::Duration::from_millis(10)).await;
         let _ = client.sadd("k", b"m".to_vec()).await;
         let _ = client.sismember("k", b"m").await;
         let _ = client.srem("k", b"m").await;
@@ -409,35 +387,16 @@ mod tests {
         let _ = client.zscore("k", b"m").await;
         let _ = client.zrem("k", b"m").await;
         let _ = client.hget_multi("k", &["f1", "f2"]).await;
-        let _ = client
-            .hset_multi("k", &[("f1", b"v".as_slice()), ("f2", b"w".as_slice())])
-            .await;
-        let _ = client
-            .lpush_multi("k", &[b"a".to_vec(), b"b".to_vec()])
-            .await;
-        let _ = client
-            .rpush_multi("k", &[b"a".to_vec(), b"b".to_vec()])
-            .await;
-        let _ = client
-            .sadd_multi("k", &[b"m1".to_vec(), b"m2".to_vec()])
-            .await;
-        let _ = client
-            .srem_multi("k", &[b"m1".to_vec(), b"m2".to_vec()])
-            .await;
-        let _ = client
-            .smismember("k", &[b"m1".to_vec(), b"m2".to_vec()])
-            .await;
-        let _ = client
-            .zadd_multi("k", &[(b"m1".to_vec(), 1.0), (b"m2".to_vec(), 2.0)])
-            .await;
+        let _ = client.hset_multi("k", &[("f1", b"v".as_slice()), ("f2", b"w".as_slice())]).await;
+        let _ = client.lpush_multi("k", &[b"a".to_vec(), b"b".to_vec()]).await;
+        let _ = client.rpush_multi("k", &[b"a".to_vec(), b"b".to_vec()]).await;
+        let _ = client.sadd_multi("k", &[b"m1".to_vec(), b"m2".to_vec()]).await;
+        let _ = client.srem_multi("k", &[b"m1".to_vec(), b"m2".to_vec()]).await;
+        let _ = client.smismember("k", &[b"m1".to_vec(), b"m2".to_vec()]).await;
+        let _ = client.zadd_multi("k", &[(b"m1".to_vec(), 1.0), (b"m2".to_vec(), 2.0)]).await;
         let _ = client.zmscore("k", &[b"m1".to_vec(), b"m2".to_vec()]).await;
-        let _ = client
-            .zrem_multi("k", &[b"m1".to_vec(), b"m2".to_vec()])
-            .await;
-        assert!(
-            calls.load(Ordering::SeqCst) >= 24,
-            "结构命令应进入池连接路径"
-        );
+        let _ = client.zrem_multi("k", &[b"m1".to_vec(), b"m2".to_vec()]).await;
+        assert!(calls.load(Ordering::SeqCst) >= 24, "结构命令应进入池连接路径");
     }
 
     #[tokio::test]
@@ -453,15 +412,9 @@ mod tests {
         assert_eq!(client.rpush_multi("k", &[]).await.expect("空 RPUSH"), 0);
         assert_eq!(client.sadd_multi("k", &[]).await.expect("空 SADD"), 0);
         assert_eq!(client.srem_multi("k", &[]).await.expect("空 SREM"), 0);
-        assert_eq!(
-            client.smismember("k", &[]).await.expect("空 SMISMEMBER"),
-            Vec::<bool>::new()
-        );
+        assert_eq!(client.smismember("k", &[]).await.expect("空 SMISMEMBER"), Vec::<bool>::new());
         assert_eq!(client.zadd_multi("k", &[]).await.expect("空 ZADD"), 0);
-        assert_eq!(
-            client.zmscore("k", &[]).await.expect("空 ZMSCORE"),
-            Vec::<Option<f64>>::new()
-        );
+        assert_eq!(client.zmscore("k", &[]).await.expect("空 ZMSCORE"), Vec::<Option<f64>>::new());
         assert_eq!(client.zrem_multi("k", &[]).await.expect("空 ZREM"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0, "空入参不得触达 driver");
     }

@@ -55,11 +55,7 @@ fn env_prefix_is_documented_and_stable() {
     ] {
         assert!(key.starts_with(redisx::ENV_PREFIX), "key={key}");
     }
-    assert_eq!(
-        redisx::ENV_URL,
-        "REDIS_URL",
-        "REDIS_URL 是标准约定，不带前缀"
-    );
+    assert_eq!(redisx::ENV_URL, "REDIS_URL", "REDIS_URL 是标准约定，不带前缀");
 }
 
 #[test]
@@ -67,79 +63,27 @@ fn validate_accepts_defaults_and_rejects_invalid_values() {
     RedisConfig::default().validate().expect("默认配置合法");
     RedisConfig::builder().build().expect("builder 默认合法");
 
-    assert!(RedisConfig::default()
-        .to_builder()
-        .addr("")
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .addr("127.0.0.1:not-a-port")
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .addr("[::1].build")
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .max_in_flight(0)
-        .build()
-        .is_err());
+    assert!(RedisConfig::default().to_builder().addr("").build().is_err());
+    assert!(RedisConfig::default().to_builder().addr("127.0.0.1:not-a-port").build().is_err());
+    assert!(RedisConfig::default().to_builder().addr("[::1].build").build().is_err());
+    assert!(RedisConfig::default().to_builder().max_in_flight(0).build().is_err());
     assert!(RedisConfig::default().to_builder().db(-1).build().is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .max_cluster_redirects(0)
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .connect_timeout(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .command_timeout(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .acquire_timeout(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .blocking_timeout(Duration::ZERO)
-        .build()
-        .is_err());
+    assert!(RedisConfig::default().to_builder().max_cluster_redirects(0).build().is_err());
+    assert!(RedisConfig::default().to_builder().connect_timeout(Duration::ZERO).build().is_err());
+    assert!(RedisConfig::default().to_builder().command_timeout(Duration::ZERO).build().is_err());
+    assert!(RedisConfig::default().to_builder().acquire_timeout(Duration::ZERO).build().is_err());
+    assert!(RedisConfig::default().to_builder().blocking_timeout(Duration::ZERO).build().is_err());
     assert!(RedisConfig::default()
         .to_builder()
         .reconnect_max_delay(Duration::ZERO)
         .build()
         .is_err());
-    assert!(RedisConfig::default()
-        .to_builder()
-        .tcp_keepalive(Duration::ZERO)
-        .build()
-        .is_err());
+    assert!(RedisConfig::default().to_builder().tcp_keepalive(Duration::ZERO).build().is_err());
 
     for err in [
-        RedisConfig::default()
-            .to_builder()
-            .max_in_flight(0)
-            .build()
-            .expect_err("lanes"),
-        RedisConfig::default()
-            .to_builder()
-            .db(-1)
-            .build()
-            .expect_err("db"),
-        RedisConfig::default()
-            .to_builder()
-            .connect_timeout(Duration::ZERO)
-            .build()
-            .expect_err("t"),
+        RedisConfig::default().to_builder().max_in_flight(0).build().expect_err("lanes"),
+        RedisConfig::default().to_builder().db(-1).build().expect_err("db"),
+        RedisConfig::default().to_builder().connect_timeout(Duration::ZERO).build().expect_err("t"),
     ] {
         assert!(matches!(err, RedisError::Config(_)), "{err}");
     }
@@ -208,18 +152,12 @@ fn host_port_errors_reject_userinfo() {
         "[]:6379".to_owned(),
         "redis://127.0.0.1:6379".to_owned(),
     ] {
-        let error = RedisConfig::builder()
-            .addr(addr)
-            .build()
-            .expect_err("必须拒绝非法地址");
+        let error = RedisConfig::builder().addr(addr).build().expect_err("必须拒绝非法地址");
         assert!(matches!(error, RedisError::Config(_)));
         assert_url_error_redacts_userinfo(&error);
     }
 
-    let cfg = RedisConfig::builder()
-        .addr("::1:6380")
-        .build()
-        .expect("兼容无括号 IPv6");
+    let cfg = RedisConfig::builder().addr("::1:6380").build().expect("兼容无括号 IPv6");
     assert_eq!(cfg.addr(), "::1:6380");
 
     let error = RedisConfig::builder()
@@ -236,15 +174,9 @@ fn host_port_errors_reject_userinfo() {
 fn unused_standalone_nodes_redact_userinfo() {
     let expected_with_user = format!("redis://{URL_USER}:***@127.0.0.1:6379/0?tag=a@b");
     for (node, expected) in [
-        (
-            format!("{URL_USER}:{SECRET}@127.0.0.1:6379"),
-            "***@127.0.0.1:6379",
-        ),
+        (format!("{URL_USER}:{SECRET}@127.0.0.1:6379"), "***@127.0.0.1:6379"),
         (format!("{URL_USER}:{SECRET}@h/path://x"), "***@h/path://x"),
-        (
-            format!("{URL_USER}:{SECRET}@redis://127.0.0.1:6379"),
-            "***@redis://127.0.0.1:6379",
-        ),
+        (format!("{URL_USER}:{SECRET}@redis://127.0.0.1:6379"), "***@redis://127.0.0.1:6379"),
         (
             format!("{URL_USER}:{SECRET}@redis://other-user:other-secret@127.0.0.1:6379"),
             "***@127.0.0.1:6379",
@@ -257,14 +189,8 @@ fn unused_standalone_nodes_redact_userinfo() {
             format!("redis://{URL_USER}:{SECRET}@127.0.0.1:6379/0?tag=a@b"),
             expected_with_user.as_str(),
         ),
-        (
-            format!("redis://{URL_USER}:{SECRET}/part@127.0.0.1:6379"),
-            "***@127.0.0.1:6379",
-        ),
-        (
-            format!("1://{URL_USER}:{SECRET}@127.0.0.1:6379"),
-            "***@127.0.0.1:6379",
-        ),
+        (format!("redis://{URL_USER}:{SECRET}/part@127.0.0.1:6379"), "***@127.0.0.1:6379"),
+        (format!("1://{URL_USER}:{SECRET}@127.0.0.1:6379"), "***@127.0.0.1:6379"),
     ] {
         let cfg = RedisConfig::builder()
             .addr("127.0.0.1:6379")
@@ -349,11 +275,7 @@ fn topology_specific_rules() {
     assert!(cfg.display_endpoint().contains("mode=sentinel"));
 
     // Standalone：tls 强制证书校验
-    let tls = RedisConfig::builder()
-        .addr("redis.example:6380")
-        .tls(true)
-        .build()
-        .expect("tls");
+    let tls = RedisConfig::builder().addr("redis.example:6380").tls(true).build().expect("tls");
     assert!(tls.tls());
     assert!(tls.display_endpoint().starts_with("rediss://"));
 }
@@ -398,10 +320,7 @@ fn mode_is_inferred_from_url_and_text() {
         .nodes(["rediss://127.0.0.1:6380/?insecure=true"])
         .build()
         .expect_err("cluster insecure seed");
-    assert!(
-        matches!(insecure_seed, RedisError::Config(_)),
-        "{insecure_seed}"
-    );
+    assert!(matches!(insecure_seed, RedisError::Config(_)), "{insecure_seed}");
     let unix = RedisConfig::from_url("unix:///tmp/redis.sock").expect_err("unix");
     assert!(matches!(unix, RedisError::Unsupported(_)), "{unix}");
     let bad_mode = RedisConfig::from_toml("mode = \"wat\"").expect_err("bad mode");
@@ -478,11 +397,8 @@ fn password_is_redacted_everywhere() {
 
     // 种子 URL 内的凭据同样脱敏
     let node = format!("redis://bob:{secret}@redis.example:6379");
-    let cluster = RedisConfig::builder()
-        .mode(RedisMode::Cluster)
-        .nodes([node])
-        .build()
-        .expect("cluster");
+    let cluster =
+        RedisConfig::builder().mode(RedisMode::Cluster).nodes([node]).build().expect("cluster");
     let debug = format!("{cluster:?}");
     let endpoint = cluster.display_endpoint();
     assert!(!debug.contains(&secret), "debug={debug}");
@@ -490,10 +406,7 @@ fn password_is_redacted_everywhere() {
     assert!(debug.contains("bob:***"));
 
     // 未设置密码时不做多余标记
-    let plain = RedisConfig::builder()
-        .addr("10.0.0.9:6379")
-        .build()
-        .expect("plain");
+    let plain = RedisConfig::builder().addr("10.0.0.9:6379").build().expect("plain");
     assert!(!plain.has_password());
     assert!(!plain.display_endpoint().contains("***"));
 }
@@ -529,10 +442,7 @@ fn from_env_reads_prefixed_variables() {
 
     // Cluster 模式不允许非 0 db，因此这里期望校验失败（证明 env 值确实生效）
     let cluster_err = RedisConfig::from_env().expect_err("cluster + db=5 必须失败");
-    assert!(
-        matches!(cluster_err, RedisError::Config(_)),
-        "{cluster_err}"
-    );
+    assert!(matches!(cluster_err, RedisError::Config(_)), "{cluster_err}");
 
     std::env::set_var(redisx::ENV_DB, "0");
     let cfg = RedisConfig::from_env().expect("from_env");
@@ -556,10 +466,7 @@ fn from_env_reads_prefixed_variables() {
     assert_eq!(url_cfg.mode(), RedisMode::Standalone);
     assert!(!url_cfg.tls());
 
-    std::env::set_var(
-        redisx::ENV_URL,
-        format!("redis://{URL_USER}:{SECRET}@localhost:bad"),
-    );
+    std::env::set_var(redisx::ENV_URL, format!("redis://{URL_USER}:{SECRET}@localhost:bad"));
     let error = RedisConfig::from_env().expect_err("REDIS_URL 非法");
     assert_url_error_redacts_userinfo(&error);
 

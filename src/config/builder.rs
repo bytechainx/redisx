@@ -18,9 +18,7 @@ impl RedisConfig {
     /// 创建 Builder。
     #[must_use]
     pub fn builder() -> RedisConfigBuilder {
-        RedisConfigBuilder {
-            inner: Self::default(),
-        }
+        RedisConfigBuilder { inner: Self::default() }
     }
 
     /// 基于已有配置派生出 Builder（用于覆盖个别字段后重建）。
@@ -83,12 +81,7 @@ impl RedisConfig {
 
         let (addr, tls) = match info.addr {
             redis::ConnectionAddr::Tcp(host, port) => (format!("{host}:{port}"), false),
-            redis::ConnectionAddr::TcpTls {
-                host,
-                port,
-                insecure,
-                ..
-            } => {
+            redis::ConnectionAddr::TcpTls { host, port, insecure, .. } => {
                 if insecure {
                     return Err(RedisError::Config(
                         "拒绝 insecure TLS（rediss://…#insecure / ?insecure）；仅允许证书校验 TLS"
@@ -145,9 +138,8 @@ impl RedisConfig {
             builder = builder.password(password);
         }
         if let Some(db) = env_nonempty(ENV_DB) {
-            let db: i64 = db
-                .parse()
-                .map_err(|e| RedisError::Config(format!("{ENV_DB} 非法: {e}")))?;
+            let db: i64 =
+                db.parse().map_err(|e| RedisError::Config(format!("{ENV_DB} 非法: {e}")))?;
             builder = builder.db(db);
         }
         if let Some(tls) = env_nonempty(ENV_TLS) {

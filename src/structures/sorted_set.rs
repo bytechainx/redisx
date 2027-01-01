@@ -38,10 +38,8 @@ impl RedisClient {
         }
         let key = key.to_owned();
         // redis-rs `zadd_multiple` 入参为 `(score, member)` 对，对内转换适配。
-        let converted: Vec<(f64, Vec<u8>)> = items
-            .iter()
-            .map(|(member, score)| (*score, member.clone()))
-            .collect();
+        let converted: Vec<(f64, Vec<u8>)> =
+            items.iter().map(|(member, score)| (*score, member.clone())).collect();
         self.with_pool_conn(move |mut conn| async move {
             map_redis_result(conn.zadd_multiple(key, converted.as_slice()).await)
         })

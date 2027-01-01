@@ -57,9 +57,7 @@ const LIVE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// 进程内唯一后缀：`进程号 + 纳秒时间戳`，避免并发/重复运行的键冲突。
 fn unique_suffix() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |delta| delta.as_nanos());
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |delta| delta.as_nanos());
     format!("{}_{}", std::process::id(), nanos)
 }
 
@@ -419,9 +417,7 @@ async fn live_pool_construct_permit_and_lifecycle() {
         assert_eq!(cfg.client_name(), Some("bytechainx-e2e-live"));
         assert_eq!(cfg.warmup_count(), 2);
 
-        let pool = RedisPool::connect(cfg)
-            .await
-            .expect("RedisPool::connect 应成功");
+        let pool = RedisPool::connect(cfg).await.expect("RedisPool::connect 应成功");
         assert!(pool.liveness());
         assert_eq!(pool.config().client_name(), Some("bytechainx-e2e-live"));
 
@@ -441,13 +437,8 @@ async fn live_pool_construct_permit_and_lifecycle() {
 
         let outcome = AssertUnwindSafe(async {
             // 池级便捷命令。
-            pool.set(&kv_key, b"pool".to_vec())
-                .await
-                .expect("池级 SET 应成功");
-            assert_eq!(
-                pool.get(&kv_key).await.expect("池级 GET 应成功"),
-                Some(b"pool".to_vec())
-            );
+            pool.set(&kv_key, b"pool".to_vec()).await.expect("池级 SET 应成功");
+            assert_eq!(pool.get(&kv_key).await.expect("池级 GET 应成功"), Some(b"pool".to_vec()));
             assert!(pool.exists(&kv_key).await.expect("池级 EXISTS 应成功"));
             assert_eq!(pool.incr(&counter, 3).await.expect("池级 INCR 应成功"), 3);
             pool.set_ex(&ex_key, b"ex".to_vec(), Duration::from_secs(60))
@@ -459,10 +450,7 @@ async fn live_pool_construct_permit_and_lifecycle() {
                 .await
                 .expect("池级 PEXPIRE 应成功"));
             assert!(
-                pool.ttl(&counter)
-                    .await
-                    .expect("池级 PTTL 应成功")
-                    .is_some(),
+                pool.ttl(&counter).await.expect("池级 PTTL 应成功").is_some(),
                 "PEXPIRE 生效后 counter 应带剩余时间"
             );
 
@@ -471,24 +459,14 @@ async fn live_pool_construct_permit_and_lifecycle() {
                 let permit = pool.acquire().await.expect("acquire 应成功");
                 assert_eq!(permit.endpoint(), pool.endpoint());
                 assert_eq!(permit.command_timeout(), pool.command_timeout());
-                assert_eq!(
-                    pool.stats().in_flight,
-                    1,
-                    "持有 permit 期间应占用 1 个 lane"
-                );
+                assert_eq!(pool.stats().in_flight, 1, "持有 permit 期间应占用 1 个 lane");
 
-                permit
-                    .set(&permit_key, b"permit".to_vec())
-                    .await
-                    .expect("permit SET 应成功");
+                permit.set(&permit_key, b"permit".to_vec()).await.expect("permit SET 应成功");
                 assert_eq!(
                     permit.get(&permit_key).await.expect("permit GET 应成功"),
                     Some(b"permit".to_vec())
                 );
-                assert!(permit
-                    .exists(&permit_key)
-                    .await
-                    .expect("permit EXISTS 应成功"));
+                assert!(permit.exists(&permit_key).await.expect("permit EXISTS 应成功"));
                 permit
                     .set_ex(&permit_ex, b"permit-ex".to_vec(), Duration::from_secs(60))
                     .await
@@ -497,20 +475,10 @@ async fn live_pool_construct_permit_and_lifecycle() {
                     .expire(&permit_key, Duration::from_secs(120))
                     .await
                     .expect("permit PEXPIRE 应成功"));
-                assert!(permit
-                    .ttl(&permit_key)
-                    .await
-                    .expect("permit PTTL 应成功")
-                    .is_some());
-                assert_eq!(
-                    permit.incr(&counter, 2).await.expect("permit INCR 应成功"),
-                    5
-                );
+                assert!(permit.ttl(&permit_key).await.expect("permit PTTL 应成功").is_some());
+                assert_eq!(permit.incr(&counter, 2).await.expect("permit INCR 应成功"), 5);
                 permit.ping().await.expect("permit PING 应成功");
-                let err = permit
-                    .ttl(&missing)
-                    .await
-                    .expect_err("permit PTTL 缺失键应报 Missing");
+                let err = permit.ttl(&missing).await.expect_err("permit PTTL 缺失键应报 Missing");
                 assert!(matches!(err, RedisError::Missing(_)), "{err}");
             }
             assert_eq!(pool.stats().in_flight, 0, "permit Drop 后应归还 lane");
@@ -522,14 +490,10 @@ async fn live_pool_construct_permit_and_lifecycle() {
         .await;
 
         cleanup_keys(&client_of(&pool), &keys).await;
-        outcome
-            .expect("用例主体不得 panic")
-            .expect("池与 permit 往返应成功");
+        outcome.expect("用例主体不得 panic").expect("池与 permit 往返应成功");
 
         // close：拒绝新请求并计数。
-        pool.close(Duration::from_secs(5))
-            .await
-            .expect("close 应成功");
+        pool.close(Duration::from_secs(5)).await.expect("close 应成功");
         assert!(pool.is_closed());
         assert!(pool.acquire().await.is_err(), "关闭后 acquire 必须失败");
         assert!(pool.get(&kv_key).await.is_err(), "关闭后池级命令必须失败");
@@ -1224,10 +1188,7 @@ async fn live_config_entrypoints_from_url_from_toml() {
         let addr = std::env::var(ENV_ADDR).unwrap_or_else(|_| "127.0.0.1:6379".to_owned());
         let username = std::env::var(ENV_USERNAME).unwrap_or_else(|_| "default".to_owned());
         let password = std::env::var(ENV_PASSWORD).unwrap_or_default();
-        let db: i64 = std::env::var(ENV_DB)
-            .ok()
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(0);
+        let db: i64 = std::env::var(ENV_DB).ok().and_then(|value| value.parse().ok()).unwrap_or(0);
         let tls = std::env::var(ENV_TLS)
             .ok()
             .map(|value| value.trim().to_ascii_lowercase())
@@ -1247,11 +1208,7 @@ async fn live_config_entrypoints_from_url_from_toml() {
                 format!("{}@", percent_encode(&username))
             }
         } else {
-            format!(
-                "{}:{}@",
-                percent_encode(&username),
-                percent_encode(&password)
-            )
+            format!("{}:{}@", percent_encode(&username), percent_encode(&password))
         };
         let url = format!("{scheme}://{userinfo}{addr}/{db}");
         let client = if let Some(ca_file) = tls_ca_file.as_deref() {
@@ -1295,31 +1252,17 @@ async fn live_config_entrypoints_from_url_from_toml() {
             })
             .build()
             .expect("注入凭据后配置应合法");
-        let client_2 = RedisClient::connect(cfg)
-            .await
-            .expect("from_toml 配置建池应成功");
+        let client_2 = RedisClient::connect(cfg).await.expect("from_toml 配置建池应成功");
 
         let url_key = live_key("from-url");
         let toml_key = live_key("from-toml");
         let outcome = AssertUnwindSafe(async {
             client.ping().await.expect("connect_url 后 ping 应成功");
-            client
-                .set(&url_key, b"u".to_vec())
-                .await
-                .expect("SET 应成功");
-            assert_eq!(
-                client.get(&url_key).await.expect("GET 应成功"),
-                Some(b"u".to_vec())
-            );
+            client.set(&url_key, b"u".to_vec()).await.expect("SET 应成功");
+            assert_eq!(client.get(&url_key).await.expect("GET 应成功"), Some(b"u".to_vec()));
             client_2.ping().await.expect("ping 应成功");
-            client_2
-                .set(&toml_key, b"t".to_vec())
-                .await
-                .expect("SET 应成功");
-            assert_eq!(
-                client_2.get(&toml_key).await.expect("GET 应成功"),
-                Some(b"t".to_vec())
-            );
+            client_2.set(&toml_key, b"t".to_vec()).await.expect("SET 应成功");
+            assert_eq!(client_2.get(&toml_key).await.expect("GET 应成功"), Some(b"t".to_vec()));
             Ok::<(), RedisError>(())
         })
         .catch_unwind()
@@ -1328,9 +1271,7 @@ async fn live_config_entrypoints_from_url_from_toml() {
         // 强制清理（E4；含 panic 路径）。
         let del_url = client.del(&url_key).await;
         let del_toml = client_2.del(&toml_key).await;
-        outcome
-            .expect("用例主体不得 panic")
-            .expect("配置入口往返应成功");
+        outcome.expect("用例主体不得 panic").expect("配置入口往返应成功");
         assert!(del_url.is_ok() && del_toml.is_ok(), "清理应可执行");
 
         // from_toml 明文密码 fail-closed（离线即拒，不触网）。
@@ -1338,16 +1279,8 @@ async fn live_config_entrypoints_from_url_from_toml() {
             .expect_err("TOML 明文密码必须拒绝");
         assert!(matches!(err, RedisError::Config(_)));
 
-        client
-            .pool()
-            .close(Duration::from_secs(5))
-            .await
-            .expect("close 应成功");
-        client_2
-            .pool()
-            .close(Duration::from_secs(5))
-            .await
-            .expect("close 应成功");
+        client.pool().close(Duration::from_secs(5)).await.expect("close 应成功");
+        client_2.pool().close(Duration::from_secs(5)).await.expect("close 应成功");
     })
     .await
     .expect("live 用例不得超时");

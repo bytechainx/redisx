@@ -5,9 +5,9 @@ use super::{map_redis_result, AsyncCommands, Duration, RedisBackend, RedisError,
 /// 校验 TTL：`None` 合法；0 或小于 1ms 非法。
 pub(crate) fn validate_ttl(ttl: Option<Duration>) -> RedisResult<()> {
     match ttl {
-        Some(ttl) if ttl.is_zero() => Err(RedisError::Config(
-            "TTL 不能为 0（Some(0) 视为非法）".to_owned(),
-        )),
+        Some(ttl) if ttl.is_zero() => {
+            Err(RedisError::Config("TTL 不能为 0（Some(0) 视为非法）".to_owned()))
+        }
         Some(ttl) if ttl.as_millis() == 0 => {
             Err(RedisError::Config("TTL 过短（小于 1ms）".to_owned()))
         }
@@ -95,13 +95,8 @@ pub(crate) async fn incr(mut conn: RedisBackend, key: &str, delta: i64) -> Redis
 pub(crate) async fn expire(mut conn: RedisBackend, key: &str, ttl: Duration) -> RedisResult<bool> {
     let millis = i64::try_from(ttl_to_millis(ttl)?)
         .map_err(|_| RedisError::Config("TTL 过大".to_owned()))?;
-    let changed: i64 = map_redis_result(
-        redis::cmd("PEXPIRE")
-            .arg(key)
-            .arg(millis)
-            .query_async(&mut conn)
-            .await,
-    )?;
+    let changed: i64 =
+        map_redis_result(redis::cmd("PEXPIRE").arg(key).arg(millis).query_async(&mut conn).await)?;
     Ok(changed > 0)
 }
 

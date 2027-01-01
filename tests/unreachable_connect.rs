@@ -42,10 +42,7 @@ async fn ping_fails_for_unreachable_address() {
 
     let err = outcome.expect_err("对不可达地址 ping 必须返回 Err");
     assert!(
-        matches!(
-            err,
-            redisx::RedisError::Connection(_) | redisx::RedisError::Timeout(_)
-        ),
+        matches!(err, redisx::RedisError::Connection(_) | redisx::RedisError::Timeout(_)),
         "err={err}"
     );
     assert!(err.is_retryable(), "连接类失败应可重试: {err}");
@@ -76,10 +73,7 @@ async fn client_connect_url_fails_fast_for_unreachable_address() {
             assert!(client.ping().await.is_err());
         }
         Ok(Err(err)) => assert!(
-            matches!(
-                err,
-                redisx::RedisError::Connection(_) | redisx::RedisError::Timeout(_)
-            ),
+            matches!(err, redisx::RedisError::Connection(_) | redisx::RedisError::Timeout(_)),
             "err={err}"
         ),
         Err(elapsed) => panic!("建连失败路径不得超时挂起: {elapsed}"),

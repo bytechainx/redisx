@@ -89,14 +89,8 @@ mod tests {
         ];
 
         assert_eq!(encode_i64_lex(i64::MIN), [0x00; 8]);
-        assert_eq!(
-            encode_i64_lex(-1),
-            [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
-        );
-        assert_eq!(
-            encode_i64_lex(0),
-            [0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
-        );
+        assert_eq!(encode_i64_lex(-1), [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        assert_eq!(encode_i64_lex(0), [0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
         assert_eq!(encode_i64_lex(i64::MAX), [0xFF; 8]);
 
         let encoded: Vec<[u8; 8]> = ordered.iter().copied().map(encode_i64_lex).collect();
@@ -175,10 +169,7 @@ mod tests {
             assert!(window[0] < window[1]);
         }
 
-        assert_eq!(
-            decode_lex_member(&zero_score_a),
-            Some((0, b"order-001".as_slice()))
-        );
+        assert_eq!(decode_lex_member(&zero_score_a), Some((0, b"order-001".as_slice())));
         assert_eq!(
             decode_lex_member(&encode_lex_member(i64::MIN, b"")),
             Some((i64::MIN, b"".as_slice()))

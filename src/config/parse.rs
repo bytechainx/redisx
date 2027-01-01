@@ -10,10 +10,7 @@ use crate::error::{RedisError, RedisResult};
 pub(super) fn redact_seed_url(raw: &str) -> String {
     let s = raw.trim();
     if let Some((scheme, rest)) = s.split_once("://").filter(|(scheme, _)| {
-        scheme
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphabetic)
+        scheme.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
             && scheme
                 .bytes()
                 .skip(1)
@@ -52,15 +49,13 @@ pub(super) fn parse_host_port(addr: &str) -> RedisResult<(String, u16)> {
         return Err(RedisError::Config("地址必须使用 host:port".to_owned()));
     }
     if let Some(rest) = addr.strip_prefix('[') {
-        let (host, port_part) = rest
-            .split_once("]:")
-            .ok_or_else(|| RedisError::Config("非法 IPv6 地址".to_owned()))?;
+        let (host, port_part) =
+            rest.split_once("]:").ok_or_else(|| RedisError::Config("非法 IPv6 地址".to_owned()))?;
         if host.trim().is_empty() {
             return Err(RedisError::Config("非法 IPv6 地址".to_owned()));
         }
-        let port: u16 = port_part
-            .parse()
-            .map_err(|e| RedisError::Config(format!("非法端口: {e}")))?;
+        let port: u16 =
+            port_part.parse().map_err(|e| RedisError::Config(format!("非法端口: {e}")))?;
         return Ok((host.to_owned(), port));
     }
     match addr.rsplit_once(':') {
@@ -72,9 +67,8 @@ pub(super) fn parse_host_port(addr: &str) -> RedisResult<(String, u16)> {
             if host.contains(':') && host.parse::<std::net::Ipv6Addr>().is_err() {
                 return Err(RedisError::Config("非法 IPv6 地址".to_owned()));
             }
-            let port: u16 = port_part
-                .parse()
-                .map_err(|e| RedisError::Config(format!("非法端口: {e}")))?;
+            let port: u16 =
+                port_part.parse().map_err(|e| RedisError::Config(format!("非法端口: {e}")))?;
             Ok((host.to_owned(), port))
         }
         None => Ok((addr.to_owned(), 6379)),
@@ -119,11 +113,7 @@ pub(super) fn validate_seed(seed: &str) -> RedisResult<()> {
 
 /// 逗号分隔节点列表 → 去空白、去空项。
 pub(super) fn split_nodes(raw: &str) -> Vec<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
+    raw.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
 }
 
 /// 解析宽松布尔字面量。
@@ -131,9 +121,7 @@ pub(super) fn parse_bool(value: &str) -> RedisResult<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Ok(true),
         "0" | "false" | "no" | "off" => Ok(false),
-        other => Err(RedisError::Config(format!(
-            "布尔环境变量非法: {other}（期望 true/false）"
-        ))),
+        other => Err(RedisError::Config(format!("布尔环境变量非法: {other}（期望 true/false）"))),
     }
 }
 
@@ -155,18 +143,9 @@ mod tests {
 
     #[test]
     fn helpers_parse_and_validate() {
-        assert_eq!(
-            parse_host_port("localhost").expect("port"),
-            ("localhost".to_owned(), 6379)
-        );
-        assert_eq!(
-            parse_host_port("[::1]:6380").expect("ipv6"),
-            ("::1".to_owned(), 6380)
-        );
-        assert_eq!(
-            parse_host_port("::1:6380").expect("兼容无括号 IPv6"),
-            ("::1".to_owned(), 6380)
-        );
+        assert_eq!(parse_host_port("localhost").expect("port"), ("localhost".to_owned(), 6379));
+        assert_eq!(parse_host_port("[::1]:6380").expect("ipv6"), ("::1".to_owned(), 6380));
+        assert_eq!(parse_host_port("::1:6380").expect("兼容无括号 IPv6"), ("::1".to_owned(), 6380));
         assert!(parse_host_port("10.1.2.3:not-a-port").is_err());
         for addr in [
             "redis://127.0.0.1:6379",
@@ -197,17 +176,11 @@ mod tests {
         assert!(parse_bool("maybe").is_err());
 
         assert_eq!(parse_mode("cluster").expect("cluster"), RedisMode::Cluster);
-        assert_eq!(
-            parse_mode("SENTINEL").expect("sentinel"),
-            RedisMode::Sentinel
-        );
+        assert_eq!(parse_mode("SENTINEL").expect("sentinel"), RedisMode::Sentinel);
         assert_eq!(parse_mode("single").expect("single"), RedisMode::Standalone);
         assert!(parse_mode("wat").is_err());
 
-        assert_eq!(
-            split_nodes(" a:1 , ,b:2 "),
-            vec!["a:1".to_owned(), "b:2".to_owned()]
-        );
+        assert_eq!(split_nodes(" a:1 , ,b:2 "), vec!["a:1".to_owned(), "b:2".to_owned()]);
     }
 
     #[test]
@@ -218,14 +191,8 @@ mod tests {
         assert_eq!(redact_seed_url("p@h"), "***@h");
         assert_eq!(redact_seed_url("u:p@part@h:1"), "***@h:1");
         assert_eq!(redact_seed_url("u:p@h/path://x"), "***@h/path://x");
-        assert_eq!(
-            redact_seed_url("u:p@redis://127.0.0.1:6379"),
-            "***@redis://127.0.0.1:6379"
-        );
-        assert_eq!(
-            redact_seed_url("u:p@redis://u2:p2@127.0.0.1:6379"),
-            "***@127.0.0.1:6379"
-        );
+        assert_eq!(redact_seed_url("u:p@redis://127.0.0.1:6379"), "***@redis://127.0.0.1:6379");
+        assert_eq!(redact_seed_url("u:p@redis://u2:p2@127.0.0.1:6379"), "***@127.0.0.1:6379");
         assert_eq!(
             redact_seed_url("redis://TOKEN@h:6379/0?tag=a@b"),
             "redis://***@h:6379/0?tag=a@b"
@@ -234,18 +201,9 @@ mod tests {
             redact_seed_url("redis://alice:pw@h:6379/0?tag=a@b"),
             "redis://alice:***@h:6379/0?tag=a@b"
         );
-        assert_eq!(
-            redact_seed_url("redis://TOKEN@h:6379#a@b"),
-            "redis://***@h:6379#a@b"
-        );
-        assert_eq!(
-            redact_seed_url("redis://h:6379/0?tag=a@b"),
-            "redis://h:6379/0?tag=a@b"
-        );
-        assert_eq!(
-            redact_seed_url("redis://alice:pw/part@h:6379"),
-            "***@h:6379"
-        );
+        assert_eq!(redact_seed_url("redis://TOKEN@h:6379#a@b"), "redis://***@h:6379#a@b");
+        assert_eq!(redact_seed_url("redis://h:6379/0?tag=a@b"), "redis://h:6379/0?tag=a@b");
+        assert_eq!(redact_seed_url("redis://alice:pw/part@h:6379"), "***@h:6379");
         assert_eq!(redact_seed_url("redis://alice:pw?q@h:6379"), "***@h:6379");
         assert_eq!(redact_seed_url("redis://alice:pw#f@h:6379"), "***@h:6379");
         assert_eq!(redact_seed_url("1://alice:pw@h"), "***@h");

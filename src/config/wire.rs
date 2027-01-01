@@ -26,17 +26,12 @@ enum NodesField {
 impl NodesField {
     fn into_vec(self) -> Vec<String> {
         match self {
-            Self::Csv(csv) => csv
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            Self::List(list) => list
-                .into_iter()
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty())
-                .collect(),
+            Self::Csv(csv) => {
+                csv.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
+            }
+            Self::List(list) => {
+                list.into_iter().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect()
+            }
         }
     }
 }
@@ -73,10 +68,8 @@ impl<'de> Deserialize<'de> for RedisConfig {
     {
         let wire = RedisConfigWire::deserialize(deserializer)?;
         let mut cfg = Self::default();
-        cfg.apply_wire(&wire)
-            .map_err(<D::Error as serde::de::Error>::custom)?;
-        cfg.validate()
-            .map_err(<D::Error as serde::de::Error>::custom)?;
+        cfg.apply_wire(&wire).map_err(<D::Error as serde::de::Error>::custom)?;
+        cfg.validate().map_err(<D::Error as serde::de::Error>::custom)?;
         Ok(cfg)
     }
 }
@@ -85,22 +78,13 @@ impl RedisConfig {
     pub(super) fn apply_wire(&mut self, wire: &RedisConfigWire) -> RedisResult<()> {
         // 凭据只能经环境变量或 builder 注入（`docs/标准.md` §2）；TOML / serde 文本源
         // 提供的非空 password 一律 fail-closed，且错误信息不回显取值。
-        if wire
-            .password
-            .as_ref()
-            .is_some_and(|value| !value.trim().is_empty())
-        {
+        if wire.password.as_ref().is_some_and(|value| !value.trim().is_empty()) {
             return Err(RedisError::Config(
                 "不允许经 TOML / serde 提供明文 password；凭据只能经环境变量或 builder 注入"
                     .to_owned(),
             ));
         }
-        if let Some(addr) = wire
-            .addr
-            .as_ref()
-            .map(|v| v.trim())
-            .filter(|v| !v.is_empty())
-        {
+        if let Some(addr) = wire.addr.as_ref().map(|v| v.trim()).filter(|v| !v.is_empty()) {
             addr.clone_into(&mut self.addr);
         }
         if let Some(nodes) = wire.nodes.as_ref() {
@@ -112,19 +96,11 @@ impl RedisConfig {
                 self.nodes = parsed;
             }
         }
-        if let Some(master) = wire
-            .sentinel_master
-            .as_ref()
-            .filter(|v| !v.trim().is_empty())
-        {
+        if let Some(master) = wire.sentinel_master.as_ref().filter(|v| !v.trim().is_empty()) {
             self.sentinel_master = Some(master.clone());
         }
         if let Some(username) = wire.username.as_ref() {
-            self.username = if username.is_empty() {
-                None
-            } else {
-                Some(username.clone())
-            };
+            self.username = if username.is_empty() { None } else { Some(username.clone()) };
         }
         if let Some(db) = wire.db {
             self.db = db;

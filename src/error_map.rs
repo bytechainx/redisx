@@ -130,20 +130,14 @@ mod tests {
             redis::ErrorKind::NoValidReplicasFoundBySentinel,
         ] {
             let err = mapped(kind, "boom");
-            assert!(
-                matches!(err, RedisError::Connection(_)),
-                "kind={kind:?} err={err}"
-            );
+            assert!(matches!(err, RedisError::Connection(_)), "kind={kind:?} err={err}");
             assert!(err.is_retryable());
         }
     }
 
     #[test]
     fn config_and_auth_are_not_retryable() {
-        for kind in [
-            redis::ErrorKind::InvalidClientConfig,
-            redis::ErrorKind::ClientError,
-        ] {
+        for kind in [redis::ErrorKind::InvalidClientConfig, redis::ErrorKind::ClientError] {
             let err = mapped(kind, "bad cfg");
             assert!(matches!(err, RedisError::Config(_)), "kind={kind:?}");
             assert!(!err.is_retryable());
@@ -180,10 +174,7 @@ mod tests {
             RedisError::Transient(_)
         ));
         assert!(matches!(
-            mapped(
-                redis::ErrorKind::ResponseError,
-                "NOAUTH Authentication required"
-            ),
+            mapped(redis::ErrorKind::ResponseError, "NOAUTH Authentication required"),
             RedisError::Backend(_)
         ));
         assert!(matches!(
@@ -210,10 +201,7 @@ mod tests {
             mapped(redis::ErrorKind::ExtensionError, "EXT custom"),
             RedisError::Internal(_)
         ));
-        assert!(matches!(
-            mapped(redis::ErrorKind::NotBusy, "NOTBUSY"),
-            RedisError::Internal(_)
-        ));
+        assert!(matches!(mapped(redis::ErrorKind::NotBusy, "NOTBUSY"), RedisError::Internal(_)));
     }
 
     #[test]

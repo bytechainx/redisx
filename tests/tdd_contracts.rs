@@ -92,9 +92,7 @@ struct EnvGuard<'a> {
 
 impl EnvGuard<'_> {
     fn new(vars: &[(&str, &str)]) -> Self {
-        let lock = ENV_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let lock = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for key in MANAGED_ENV {
             std::env::remove_var(key);
         }
@@ -126,9 +124,7 @@ fn refused_config() -> RedisConfig {
 
 /// 只校验配置、不建连的客户端（数据面命令会以 [`RedisError::Connection`] 失败）。
 fn disconnected_client() -> RedisClient {
-    RedisPool::new(RedisConfig::default())
-        .expect("仅校验配置")
-        .client()
+    RedisPool::new(RedisConfig::default()).expect("仅校验配置").client()
 }
 
 /// `RedisConfig::from_env`：`REDIS_URL` 优先；非法取值 fail-closed；默认 username=default。
@@ -190,10 +186,7 @@ fn from_toml_parses_and_rejects_invalid() {
 
     let bad_mode = RedisConfig::from_toml(r#"mode = "wat""#).expect_err("非法 mode 必须拒绝");
     assert!(matches!(bad_mode, RedisError::Config(_)));
-    assert!(
-        RedisConfig::from_toml("addr = = 1").is_err(),
-        "语法错误必须拒绝"
-    );
+    assert!(RedisConfig::from_toml("addr = = 1").is_err(), "语法错误必须拒绝");
 }
 
 /// `RedisConfig::from_toml` 必须拒绝非空 `password`——凭据只能经 env / builder 注入
@@ -237,15 +230,9 @@ fn validate_topology_rules() {
         .expect("满足条件后放行");
 
     for zero in [
-        RedisConfig::builder()
-            .connect_timeout(Duration::ZERO)
-            .build(),
-        RedisConfig::builder()
-            .command_timeout(Duration::ZERO)
-            .build(),
-        RedisConfig::builder()
-            .acquire_timeout(Duration::ZERO)
-            .build(),
+        RedisConfig::builder().connect_timeout(Duration::ZERO).build(),
+        RedisConfig::builder().command_timeout(Duration::ZERO).build(),
+        RedisConfig::builder().acquire_timeout(Duration::ZERO).build(),
         RedisConfig::builder().max_in_flight(0).build(),
         RedisConfig::builder().db(-1).build(),
     ] {
@@ -259,9 +246,8 @@ async fn connect_from_env_refused_is_retryable() {
     let _guard = EnvGuard::new(&[(ENV_ADDR, "127.0.0.1:1")]);
     let result =
         tokio::time::timeout(Duration::from_secs(15), RedisClient::connect_from_env()).await;
-    let error = result
-        .expect("connect_from_env 必须受内部超时约束")
-        .expect_err("不可达地址不得建连成功");
+    let error =
+        result.expect("connect_from_env 必须受内部超时约束").expect_err("不可达地址不得建连成功");
     assert!(error.is_retryable(), "连接失败应可重试: {error}");
 }
 
@@ -270,48 +256,29 @@ async fn connect_from_env_refused_is_retryable() {
 async fn set_get_del_fail_closed_without_connection() {
     let client = disconnected_client();
 
-    let set_error = client
-        .set("k", b"v".to_vec())
-        .await
-        .expect_err("未建连不得写入成功");
-    assert!(
-        matches!(set_error, RedisError::Connection(_)),
-        "{set_error}"
-    );
+    let set_error = client.set("k", b"v".to_vec()).await.expect_err("未建连不得写入成功");
+    assert!(matches!(set_error, RedisError::Connection(_)), "{set_error}");
 
     let get_error = client.get("k").await.expect_err("未建连不得读到 None");
-    assert!(
-        matches!(get_error, RedisError::Connection(_)),
-        "{get_error}"
-    );
+    assert!(matches!(get_error, RedisError::Connection(_)), "{get_error}");
 
     let del_error = client.del("k").await.expect_err("未建连不得删除成功");
-    assert!(
-        matches!(del_error, RedisError::Connection(_)),
-        "{del_error}"
-    );
+    assert!(matches!(del_error, RedisError::Connection(_)), "{del_error}");
 }
 
 /// `RedisClient::lock_acquire`：空 key 与零 TTL 是本地配置错误，不碰网络。
 #[tokio::test]
 async fn lock_acquire_rejects_zero_ttl() {
     let client = disconnected_client();
-    let zero = client
-        .lock_acquire("lk", Duration::ZERO)
-        .await
-        .expect_err("零 TTL 必须拒绝");
+    let zero = client.lock_acquire("lk", Duration::ZERO).await.expect_err("零 TTL 必须拒绝");
     assert!(matches!(zero, RedisError::Config(_)), "{zero}");
 
-    let sub_ms = client
-        .lock_acquire("lk", Duration::from_nanos(1))
-        .await
-        .expect_err("亚毫秒 TTL 必须拒绝");
+    let sub_ms =
+        client.lock_acquire("lk", Duration::from_nanos(1)).await.expect_err("亚毫秒 TTL 必须拒绝");
     assert!(matches!(sub_ms, RedisError::Config(_)), "{sub_ms}");
 
-    let empty_key = client
-        .lock_acquire("", Duration::from_secs(1))
-        .await
-        .expect_err("空 key 必须拒绝");
+    let empty_key =
+        client.lock_acquire("", Duration::from_secs(1)).await.expect_err("空 key 必须拒绝");
     assert!(matches!(empty_key, RedisError::Config(_)), "{empty_key}");
 }
 
@@ -330,12 +297,10 @@ fn lock_release_and_extend_are_public_api() {
 /// `RedisPool::connect`：不可达地址必须返回错误，而不是「未建连的池」。
 #[tokio::test]
 async fn pool_connect_refused_errors() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(15),
-        RedisPool::connect(refused_config()),
-    )
-    .await
-    .expect("connect 必须受内部超时约束");
+    let result =
+        tokio::time::timeout(Duration::from_secs(15), RedisPool::connect(refused_config()))
+            .await
+            .expect("connect 必须受内部超时约束");
     let error = result.expect_err("不可达地址不得建池成功");
     assert!(error.is_retryable() || matches!(error, RedisError::Connection(_)));
 }
@@ -348,26 +313,17 @@ async fn batch_io_fail_closed_and_empty_short_circuit() {
     let pool = RedisPool::new(RedisConfig::default()).expect("仅校验配置");
 
     // 非空批量：未建连不得伪装成功。
-    assert!(matches!(
-        client.del_many(&["a", "b"]).await,
-        Err(RedisError::Connection(_))
-    ));
+    assert!(matches!(client.del_many(&["a", "b"]).await, Err(RedisError::Connection(_))));
     assert!(client.mget(&["a"]).await.is_err());
     assert!(client.mset(&[("a", b"1".as_slice())]).await.is_err());
     assert!(client.hget_multi("h", &["f"]).await.is_err());
-    assert!(client
-        .hset_multi("h", &[("f", b"v".as_slice())])
-        .await
-        .is_err());
+    assert!(client.hset_multi("h", &[("f", b"v".as_slice())]).await.is_err());
     assert!(client.lpush_multi("l", &[b"v".to_vec()]).await.is_err());
     assert!(client.rpush_multi("l", &[b"v".to_vec()]).await.is_err());
     assert!(client.sadd_multi("s", &[b"m".to_vec()]).await.is_err());
     assert!(client.srem_multi("s", &[b"m".to_vec()]).await.is_err());
     assert!(client.smismember("s", &[b"m".to_vec()]).await.is_err());
-    assert!(client
-        .zadd_multi("z", &[(b"m".to_vec(), 1.0)])
-        .await
-        .is_err());
+    assert!(client.zadd_multi("z", &[(b"m".to_vec(), 1.0)]).await.is_err());
     assert!(client.zmscore("z", &[b"m".to_vec()]).await.is_err());
     assert!(client.zrem_multi("z", &[b"m".to_vec()]).await.is_err());
     assert!(client.pipe_exec(&[TxCmd::get("k")]).await.is_err());
@@ -377,53 +333,26 @@ async fn batch_io_fail_closed_and_empty_short_circuit() {
     assert!(pool.pipe_exec(&[TxCmd::get("k")]).await.is_err());
 
     // pool 侧空入参亦须先 acquire() 并在未建连池上 fail-closed
-    assert!(matches!(
-        pool.mget(&[]).await,
-        Err(RedisError::Connection(_))
-    ));
-    assert!(matches!(
-        pool.mset(&[]).await,
-        Err(RedisError::Connection(_))
-    ));
-    assert!(matches!(
-        pool.del_many(&[]).await,
-        Err(RedisError::Connection(_))
-    ));
-    assert!(matches!(
-        pool.pipe_exec(&[]).await,
-        Err(RedisError::Connection(_))
-    ));
+    assert!(matches!(pool.mget(&[]).await, Err(RedisError::Connection(_))));
+    assert!(matches!(pool.mset(&[]).await, Err(RedisError::Connection(_))));
+    assert!(matches!(pool.del_many(&[]).await, Err(RedisError::Connection(_))));
+    assert!(matches!(pool.pipe_exec(&[]).await, Err(RedisError::Connection(_))));
 
     // 空入参短路：client 侧返回 Ok 且不触网（未建连也成立）。
     assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
-    assert_eq!(
-        client.mget(&[]).await.expect("空 MGET"),
-        Vec::<Option<Vec<u8>>>::new()
-    );
+    assert_eq!(client.mget(&[]).await.expect("空 MGET"), Vec::<Option<Vec<u8>>>::new());
     client.mset(&[]).await.expect("空 MSET");
-    assert_eq!(
-        client.hget_multi("h", &[]).await.expect("空 HMGET"),
-        Vec::<Option<Vec<u8>>>::new()
-    );
+    assert_eq!(client.hget_multi("h", &[]).await.expect("空 HMGET"), Vec::<Option<Vec<u8>>>::new());
     assert_eq!(client.hset_multi("h", &[]).await.expect("空 HSET"), 0);
     assert_eq!(client.lpush_multi("l", &[]).await.expect("空 LPUSH"), 0);
     assert_eq!(client.rpush_multi("l", &[]).await.expect("空 RPUSH"), 0);
     assert_eq!(client.sadd_multi("s", &[]).await.expect("空 SADD"), 0);
     assert_eq!(client.srem_multi("s", &[]).await.expect("空 SREM"), 0);
-    assert_eq!(
-        client.smismember("s", &[]).await.expect("空 SMISMEMBER"),
-        Vec::<bool>::new()
-    );
+    assert_eq!(client.smismember("s", &[]).await.expect("空 SMISMEMBER"), Vec::<bool>::new());
     assert_eq!(client.zadd_multi("z", &[]).await.expect("空 ZADD"), 0);
-    assert_eq!(
-        client.zmscore("z", &[]).await.expect("空 ZMSCORE"),
-        Vec::<Option<f64>>::new()
-    );
+    assert_eq!(client.zmscore("z", &[]).await.expect("空 ZMSCORE"), Vec::<Option<f64>>::new());
     assert_eq!(client.zrem_multi("z", &[]).await.expect("空 ZREM"), 0);
-    assert_eq!(
-        client.pipe_exec(&[]).await.expect("空 PIPELINE"),
-        Vec::new()
-    );
+    assert_eq!(client.pipe_exec(&[]).await.expect("空 PIPELINE"), Vec::new());
 }
 
 /// `RedisPool::{ping,health_check}`：未建连时探活与健康检查都必须报错。
@@ -433,19 +362,10 @@ async fn pool_ping_and_health_fail_closed() {
     assert!(!pool.liveness(), "未建连时 liveness 应为 false");
 
     let ping_error = pool.ping().await.expect_err("未建连不得 ping 成功");
-    assert!(
-        matches!(ping_error, RedisError::Connection(_)),
-        "{ping_error}"
-    );
+    assert!(matches!(ping_error, RedisError::Connection(_)), "{ping_error}");
 
-    let health_error = pool
-        .health_check()
-        .await
-        .expect_err("未建连不得返回健康快照");
-    assert!(
-        matches!(health_error, RedisError::Connection(_)),
-        "{health_error}"
-    );
+    let health_error = pool.health_check().await.expect_err("未建连不得返回健康快照");
+    assert!(matches!(health_error, RedisError::Connection(_)), "{health_error}");
 }
 
 /// `RedisError::is_retryable`：只有连接 / 瞬时 / 超时 / I/O 可自动重试。
@@ -480,9 +400,7 @@ fn transaction_command_construction() {
     assert_eq!(get.command_name(), "GET");
     assert_eq!(get.key(), "k");
 
-    let direct = TxCmd::Get {
-        key: String::from("k2"),
-    };
+    let direct = TxCmd::Get { key: String::from("k2") };
     assert_eq!(direct.command_name(), "GET");
     assert_eq!(direct.key(), "k2");
 
@@ -494,23 +412,11 @@ fn transaction_command_construction() {
 /// `RedisOperation::DeleteMany` 重试安全与原子性分类契约。
 #[test]
 fn retry_safety_and_atomicity_contracts() {
-    assert_eq!(
-        RedisOperation::DeleteMany.retry_safety(),
-        RedisRetrySafety::AmbiguousWrite
-    );
-    assert_eq!(
-        RedisOperation::DeleteMany.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
+    assert_eq!(RedisOperation::DeleteMany.retry_safety(), RedisRetrySafety::AmbiguousWrite);
+    assert_eq!(RedisOperation::DeleteMany.atomicity(), RedisAtomicity::MultiKeySingleSlot);
     // 对照组：MGET 只读可重试，INCR 永不自动重试。
-    assert_eq!(
-        RedisOperation::Mget.retry_safety(),
-        RedisRetrySafety::ReadOnly
-    );
-    assert_eq!(
-        RedisOperation::Incr.retry_safety(),
-        RedisRetrySafety::NeverAutomatic
-    );
+    assert_eq!(RedisOperation::Mget.retry_safety(), RedisRetrySafety::ReadOnly);
+    assert_eq!(RedisOperation::Incr.retry_safety(), RedisRetrySafety::NeverAutomatic);
 }
 
 /// `RedisPoolPermit` 批量入口的编译期 API 面契约。
@@ -520,16 +426,11 @@ fn retry_safety_and_atomicity_contracts() {
 /// 运行期行为由 `tests/live_redis.rs::live_batch_io_permit_pool_and_pipe` 覆盖。
 #[test]
 fn permit_batch_api_surface_contract() {
-    #[expect(
-        dead_code,
-        reason = "仅用于编译期校验 RedisPoolPermit 批量方法签名存在性"
-    )]
+    #[expect(dead_code, reason = "仅用于编译期校验 RedisPoolPermit 批量方法签名存在性")]
     async fn surface(permit: &RedisPoolPermit) {
         let _ = permit.mget(&["k"]).await;
         let _ = permit.mset(&[("k", &b"v"[..])]).await;
         let _ = permit.del_many(&["k"]).await;
-        let _ = permit
-            .pipe_exec(&[TxCmd::get("k"), TxCmd::set("k2", b"v".to_vec())])
-            .await;
+        let _ = permit.pipe_exec(&[TxCmd::get("k"), TxCmd::set("k2", b"v".to_vec())]).await;
     }
 }

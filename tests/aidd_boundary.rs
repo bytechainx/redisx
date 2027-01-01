@@ -29,9 +29,7 @@ use redisx::{
 
 /// 只校验配置、不建连的池（数据面命令以 [`RedisError::Connection`] 失败）。
 fn disconnected_client() -> redisx::RedisClient {
-    RedisPool::new(RedisConfig::default())
-        .expect("仅校验配置")
-        .client()
+    RedisPool::new(RedisConfig::default()).expect("仅校验配置").client()
 }
 
 /// 边界：TOML 里的非空 `password` 必须被拒绝（凭据只能经 env / builder 注入），
@@ -49,10 +47,7 @@ fn toml_plaintext_password_is_rejected_and_not_leaked() {
     let malformed = format!("addr = \"127.0.0.1:6379\"\npassword = {secret}\n");
     let error = RedisConfig::from_toml(&malformed).expect_err("语法错误必须拒绝");
     let text = error.to_string();
-    assert!(
-        !text.contains(&secret),
-        "解析错误信息泄漏了配置原文: {text}"
-    );
+    assert!(!text.contains(&secret), "解析错误信息泄漏了配置原文: {text}");
 }
 
 /// 边界：`rediss://…#insecure` 与 Unix socket 一律 fail-closed。
@@ -80,10 +75,7 @@ fn node_url_credentials_redacted_in_error() {
         .nodes([node])
         .build()
         .expect_err("畸形节点 URL 必须拒绝");
-    assert!(
-        !error.to_string().contains(&secret),
-        "错误回显凭据: {error}"
-    );
+    assert!(!error.to_string().contains(&secret), "错误回显凭据: {error}");
     assert!(!format!("{error:?}").contains(&secret));
 }
 
@@ -108,10 +100,7 @@ fn lock_token_uniqueness_and_constant_time_compare() {
 #[tokio::test]
 async fn pipeline_ttl_zero_rejected_and_empty_noop() {
     let client = disconnected_client();
-    client
-        .pipeline_set(&[], None)
-        .await
-        .expect("空 pipeline 应为 no-op");
+    client.pipeline_set(&[], None).await.expect("空 pipeline 应为 no-op");
     for ttl in [Duration::ZERO, Duration::from_nanos(1)] {
         let error = client
             .pipeline_set(&[("k", b"v".to_vec())], Some(ttl))
@@ -135,10 +124,7 @@ fn retry_safety_blocks_side_effect_commands() {
     ] {
         assert!(!op.allows_automatic_retry(), "{op:?} 不得自动重试");
     }
-    assert_eq!(
-        RedisOperation::Publish.retry_safety(),
-        RedisRetrySafety::NeverAutomatic
-    );
+    assert_eq!(RedisOperation::Publish.retry_safety(), RedisRetrySafety::NeverAutomatic);
     assert!(RedisOperation::Get.allows_automatic_retry());
 }
 
@@ -146,12 +132,8 @@ fn retry_safety_blocks_side_effect_commands() {
 #[tokio::test]
 async fn close_is_idempotent_and_rejects_after() {
     let pool = RedisPool::new(RedisConfig::default()).expect("仅校验配置");
-    pool.close(Duration::from_millis(100))
-        .await
-        .expect("首次 close 成功");
-    pool.close(Duration::from_millis(100))
-        .await
-        .expect("重复 close 仍成功");
+    pool.close(Duration::from_millis(100)).await.expect("首次 close 成功");
+    pool.close(Duration::from_millis(100)).await.expect("重复 close 仍成功");
     assert!(pool.is_closed());
     assert!(!pool.liveness());
     assert!(pool.readiness().await.is_err());
@@ -162,16 +144,8 @@ async fn close_is_idempotent_and_rejects_after() {
 #[tokio::test]
 async fn weird_keys_do_not_panic_without_connection() {
     let client = disconnected_client();
-    for key in [
-        "k\n\r\x00\x1b[31m",
-        "数据库．查询\u{0301}",
-        &"x".repeat(100_000),
-        "",
-    ] {
-        let error = client
-            .set(key, b"v".to_vec())
-            .await
-            .expect_err("未建连必须失败");
+    for key in ["k\n\r\x00\x1b[31m", "数据库．查询\u{0301}", &"x".repeat(100_000), ""] {
+        let error = client.set(key, b"v".to_vec()).await.expect_err("未建连必须失败");
         assert!(matches!(error, RedisError::Connection(_)), "{error}");
     }
 }

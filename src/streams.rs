@@ -23,10 +23,7 @@ impl StreamEntry {
     /// 按字段名取第一个匹配值。
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&[u8]> {
-        self.fields
-            .iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, value)| value.as_slice())
+        self.fields.iter().find(|(field, _)| field == name).map(|(_, value)| value.as_slice())
     }
 }
 
@@ -59,10 +56,8 @@ impl RedisClient {
         }
         let key = key.to_owned();
         let id = id.to_owned();
-        let owned: Vec<(String, Vec<u8>)> = fields
-            .iter()
-            .map(|(field, value)| ((*field).to_owned(), (*value).to_vec()))
-            .collect();
+        let owned: Vec<(String, Vec<u8>)> =
+            fields.iter().map(|(field, value)| ((*field).to_owned(), (*value).to_vec())).collect();
         self.with_pool_conn(move |mut conn| async move {
             let mut cmd = redis::cmd("XADD");
             cmd.arg(&key).arg(&id);
@@ -111,10 +106,7 @@ impl RedisClient {
                 cmd.arg("COUNT").arg(count);
             }
             let raw: XrangeReply = map_redis_result(cmd.query_async(&mut conn).await)?;
-            Ok(raw
-                .into_iter()
-                .map(|(id, fields)| StreamEntry { id, fields })
-                .collect())
+            Ok(raw.into_iter().map(|(id, fields)| StreamEntry { id, fields }).collect())
         })
         .await
     }
@@ -165,10 +157,7 @@ impl RedisClient {
         let millis = u64::try_from(block.as_millis()).unwrap_or(u64::MAX).max(1);
         let key = key.to_owned();
         let last_id = last_id.to_owned();
-        let budget = self
-            .pool()
-            .command_timeout()
-            .max(block + Duration::from_secs(1));
+        let budget = self.pool().command_timeout().max(block + Duration::from_secs(1));
         self.pool()
             .with_conn_budget(budget, move |mut conn| async move {
                 let mut cmd = redis::cmd("XREAD");
@@ -275,20 +264,11 @@ mod tests {
         let client = probe(Arc::clone(&calls));
         let err = client.xadd("s", &[]).await.expect_err("空 fields");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .xadd_with_id("s", "1-0", &[])
-            .await
-            .expect_err("空 fields");
+        let err = client.xadd_with_id("s", "1-0", &[]).await.expect_err("空 fields");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .xadd_with_id("s", "  ", &[("f", b"v")])
-            .await
-            .expect_err("空 id");
+        let err = client.xadd_with_id("s", "  ", &[("f", b"v")]).await.expect_err("空 id");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .xadd_with_id("s", "", &[("f", b"v")])
-            .await
-            .expect_err("空 id");
+        let err = client.xadd_with_id("s", "", &[("f", b"v")]).await.expect_err("空 id");
         assert!(matches!(err, RedisError::Config(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 0, "参数非法不得触达 driver");
     }
@@ -311,31 +291,21 @@ mod tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = probe(Arc::clone(&calls));
         let _ = client.xadd("s", &[("f", b"v")]).await;
-        let _ = client
-            .xadd_with_id("s", "1700000000000-0", &[("f", b"v")])
-            .await;
+        let _ = client.xadd_with_id("s", "1700000000000-0", &[("f", b"v")]).await;
         let _ = client.xlen("s").await;
         let _ = client.xrange("s", "-", "+", Some(2)).await;
         let _ = client.xread("s", "0-0", Some(1)).await;
-        let _ = client
-            .xread_block("s", "0-0", Duration::from_millis(20), Some(1))
-            .await;
+        let _ = client.xread_block("s", "0-0", Duration::from_millis(20), Some(1)).await;
         let _ = client.xdel("s", &["1-0"]).await;
         let _ = client.xack("s", "g", &["1-0"]).await;
-        assert!(
-            calls.load(Ordering::SeqCst) >= 8,
-            "stream 命令应进入池连接路径"
-        );
+        assert!(calls.load(Ordering::SeqCst) >= 8, "stream 命令应进入池连接路径");
     }
 
     #[test]
     fn stream_entry_field_lookup() {
         let entry = StreamEntry {
             id: "1-0".to_owned(),
-            fields: vec![
-                ("a".to_owned(), b"1".to_vec()),
-                ("b".to_owned(), vec![0, 255]),
-            ],
+            fields: vec![("a".to_owned(), b"1".to_vec()), ("b".to_owned(), vec![0, 255])],
         };
         assert_eq!(entry.field("a"), Some(b"1".as_slice()));
         assert_eq!(entry.field("b"), Some([0_u8, 255].as_slice()));

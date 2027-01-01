@@ -100,10 +100,7 @@ impl RedisOperation {
     /// 是否允许在配置重试后自动重试（只有只读与幂等写入允许）。
     #[must_use]
     pub const fn allows_automatic_retry(self) -> bool {
-        matches!(
-            self.retry_safety(),
-            RedisRetrySafety::ReadOnly | RedisRetrySafety::Idempotent
-        )
+        matches!(self.retry_safety(), RedisRetrySafety::ReadOnly | RedisRetrySafety::Idempotent)
     }
 }
 
@@ -157,11 +154,7 @@ impl RetryConfig {
     /// 设置退避倍率（非有限值或 ≤ 1 时保持 1.0，即固定间隔）。
     #[must_use]
     pub fn with_multiplier(mut self, multiplier: f64) -> Self {
-        self.multiplier = if multiplier.is_finite() && multiplier > 1.0 {
-            multiplier
-        } else {
-            1.0
-        };
+        self.multiplier = if multiplier.is_finite() && multiplier > 1.0 { multiplier } else { 1.0 };
         self
     }
 
@@ -381,15 +374,9 @@ mod tests {
             let second = RetryConfig::jittered(backoff, seed);
             assert_eq!(first, second, "seed={seed} 必须可复现");
             assert!(first <= backoff, "抖动不得放大退避: {first:?}");
-            assert!(
-                first >= Duration::from_millis(500),
-                "抖动下限 0.5×: {first:?}"
-            );
+            assert!(first >= Duration::from_millis(500), "抖动下限 0.5×: {first:?}");
         }
-        assert_ne!(
-            RetryConfig::jittered(backoff, 1),
-            RetryConfig::jittered(backoff, 2)
-        );
+        assert_ne!(RetryConfig::jittered(backoff, 1), RetryConfig::jittered(backoff, 2));
     }
 
     #[test]
@@ -478,25 +465,15 @@ mod tests {
         })
         .await
         .expect_err("deadline 耗尽");
-        assert!(matches!(
-            err,
-            RedisError::Timeout(_) | RedisError::Connection(_)
-        ));
-        assert!(
-            calls.load(Ordering::SeqCst) <= 3,
-            "calls={}",
-            calls.load(Ordering::SeqCst)
-        );
+        assert!(matches!(err, RedisError::Timeout(_) | RedisError::Connection(_)));
+        assert!(calls.load(Ordering::SeqCst) <= 3, "calls={}", calls.load(Ordering::SeqCst));
     }
 
     #[test]
     fn operation_contract_matrix() {
-        for op in [
-            RedisOperation::Get,
-            RedisOperation::Exists,
-            RedisOperation::Ttl,
-            RedisOperation::Mget,
-        ] {
+        for op in
+            [RedisOperation::Get, RedisOperation::Exists, RedisOperation::Ttl, RedisOperation::Mget]
+        {
             assert_eq!(op.retry_safety(), RedisRetrySafety::ReadOnly, "op={op:?}");
             assert!(op.allows_automatic_retry(), "op={op:?}");
         }
@@ -522,42 +499,18 @@ mod tests {
             RedisRetrySafety::AmbiguousWrite,
             "DEL 多 key 与 DEL 同为结果未知写，分类必须一致"
         );
-        assert_eq!(
-            RedisOperation::Set.retry_safety(),
-            RedisRetrySafety::AmbiguousWrite
-        );
-        assert_eq!(
-            RedisOperation::Incr.retry_safety(),
-            RedisRetrySafety::NeverAutomatic
-        );
-        assert_eq!(
-            RedisOperation::Publish.retry_safety(),
-            RedisRetrySafety::NeverAutomatic
-        );
+        assert_eq!(RedisOperation::Set.retry_safety(), RedisRetrySafety::AmbiguousWrite);
+        assert_eq!(RedisOperation::Incr.retry_safety(), RedisRetrySafety::NeverAutomatic);
+        assert_eq!(RedisOperation::Publish.retry_safety(), RedisRetrySafety::NeverAutomatic);
     }
 
     #[test]
     fn atomicity_contract_matrix() {
-        assert_eq!(
-            RedisOperation::Get.atomicity(),
-            RedisAtomicity::SingleCommand
-        );
-        assert_eq!(
-            RedisOperation::Set.atomicity(),
-            RedisAtomicity::SingleCommand
-        );
-        assert_eq!(
-            RedisOperation::Mset.atomicity(),
-            RedisAtomicity::MultiKeySingleSlot
-        );
-        assert_eq!(
-            RedisOperation::Mget.atomicity(),
-            RedisAtomicity::MultiKeySingleSlot
-        );
-        assert_eq!(
-            RedisOperation::DeleteMany.atomicity(),
-            RedisAtomicity::MultiKeySingleSlot
-        );
+        assert_eq!(RedisOperation::Get.atomicity(), RedisAtomicity::SingleCommand);
+        assert_eq!(RedisOperation::Set.atomicity(), RedisAtomicity::SingleCommand);
+        assert_eq!(RedisOperation::Mset.atomicity(), RedisAtomicity::MultiKeySingleSlot);
+        assert_eq!(RedisOperation::Mget.atomicity(), RedisAtomicity::MultiKeySingleSlot);
+        assert_eq!(RedisOperation::DeleteMany.atomicity(), RedisAtomicity::MultiKeySingleSlot);
         assert_eq!(RedisOperation::Publish.atomicity(), RedisAtomicity::None);
     }
 
@@ -574,9 +527,6 @@ mod tests {
             cfg.with_deadline(Duration::from_secs(1)).deadline(),
             Some(Duration::from_secs(1))
         );
-        assert_eq!(
-            RetryConfig::fixed(1, Duration::ZERO).backoff_for(1),
-            Duration::ZERO
-        );
+        assert_eq!(RetryConfig::fixed(1, Duration::ZERO).backoff_for(1), Duration::ZERO);
     }
 }

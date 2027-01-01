@@ -82,11 +82,7 @@ impl RedisClient {
     }
 
     pub(crate) fn from_pool(pool: RedisPool) -> Self {
-        Self {
-            pool,
-            retry: None,
-            call_deadline: None,
-        }
+        Self { pool, retry: None, call_deadline: None }
     }
 }
 
@@ -187,10 +183,7 @@ impl RedisClient {
         F: FnMut() -> Fut,
         Fut: Future<Output = RedisResult<T>>,
     {
-        let retryable = matches!(
-            safety,
-            RedisRetrySafety::ReadOnly | RedisRetrySafety::Idempotent
-        );
+        let retryable = matches!(safety, RedisRetrySafety::ReadOnly | RedisRetrySafety::Idempotent);
         match self.retry.as_deref() {
             Some(config) if retryable => with_retry(config, name, f).await,
             _ => f().await,
@@ -229,20 +222,11 @@ mod tests {
             .clone()
             .with_retry(RetryConfig::fixed(2, Duration::from_millis(1)))
             .with_call_deadline(Duration::from_secs(1));
-        assert_eq!(
-            configured.retry_config().map(RetryConfig::max_attempts),
-            Some(2)
-        );
+        assert_eq!(configured.retry_config().map(RetryConfig::max_attempts), Some(2));
         assert!(configured.has_call_deadline());
         assert!(configured.endpoint().contains("redis://"));
-        assert_eq!(
-            configured.pool().command_lanes(),
-            client.pool().command_lanes()
-        );
-        assert_eq!(
-            configured.config().mode(),
-            crate::config::RedisMode::Standalone
-        );
+        assert_eq!(configured.pool().command_lanes(), client.pool().command_lanes());
+        assert_eq!(configured.config().mode(), crate::config::RedisMode::Standalone);
     }
 
     #[tokio::test]
@@ -253,9 +237,7 @@ mod tests {
         let _ = client.get_bytes("k").await;
         let _ = client.set("k", b"v".to_vec()).await;
         let _ = client.set_bytes("k", b"v".to_vec()).await;
-        let _ = client
-            .set_ex("k", b"v".to_vec(), Duration::from_secs(1))
-            .await;
+        let _ = client.set_ex("k", b"v".to_vec(), Duration::from_secs(1)).await;
         let _ = client.del("k").await;
         let _ = client.del_many(&["a", "b"]).await;
         let _ = client.exists("k").await;
@@ -263,22 +245,14 @@ mod tests {
         let _ = client.expire("k", Duration::from_secs(2)).await;
         let _ = client.ttl("k").await;
         let _ = client.mget(&["a", "b"]).await;
-        let _ = client
-            .mset(&[("a", b"1".as_slice()), ("b", b"2".as_slice())])
-            .await;
-        assert!(
-            calls.load(Ordering::SeqCst) >= 10,
-            "公共 KV 面应进入 driver"
-        );
+        let _ = client.mset(&[("a", b"1".as_slice()), ("b", b"2".as_slice())]).await;
+        assert!(calls.load(Ordering::SeqCst) >= 10, "公共 KV 面应进入 driver");
     }
 
     #[tokio::test]
     async fn set_retry_classification_is_sourced_from_operation_matrix() {
         // 矩阵单一来源：Set 为 AmbiguousWrite，不允许自动重试
-        assert_eq!(
-            RedisOperation::Set.retry_safety(),
-            RedisRetrySafety::AmbiguousWrite
-        );
+        assert_eq!(RedisOperation::Set.retry_safety(), RedisRetrySafety::AmbiguousWrite);
         assert!(!RedisOperation::Set.allows_automatic_retry());
 
         // 行为级：即使配置了 RetryConfig，set() 也只执行一次（不进重试环）
@@ -286,31 +260,21 @@ mod tests {
         let client =
             probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
         let _ = client.set("k", b"v".to_vec()).await;
-        assert_eq!(
-            calls.load(Ordering::SeqCst),
-            1,
-            "set() 在 AmbiguousWrite 分类下不得自动重试"
-        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "set() 在 AmbiguousWrite 分类下不得自动重试");
 
         // 对照：ReadOnly 分类的 get() 在相同配置下应进入重试环
         let calls_ro = Arc::new(AtomicUsize::new(0));
         let client_ro = probe(Arc::clone(&calls_ro))
             .with_retry(RetryConfig::fixed(3, Duration::from_millis(1)));
         let _ = client_ro.get("k").await;
-        assert!(
-            calls_ro.load(Ordering::SeqCst) >= 2,
-            "ReadOnly 分类的 get() 应自动重试"
-        );
+        assert!(calls_ro.load(Ordering::SeqCst) >= 2, "ReadOnly 分类的 get() 应自动重试");
     }
 
     #[tokio::test]
     async fn empty_batch_ops_short_circuit() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = probe(Arc::clone(&calls));
-        assert_eq!(
-            client.mget(&[]).await.expect("空 MGET"),
-            Vec::<Option<Vec<u8>>>::new()
-        );
+        assert_eq!(client.mget(&[]).await.expect("空 MGET"), Vec::<Option<Vec<u8>>>::new());
         client.mset(&[]).await.expect("空 MSET");
         assert_eq!(client.del_many(&[]).await.expect("空 DEL 多 key"), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -320,15 +284,9 @@ mod tests {
     async fn invalid_ttl_never_reaches_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = probe(Arc::clone(&calls));
-        let err = client
-            .set_ex("k", b"v".to_vec(), Duration::ZERO)
-            .await
-            .expect_err("ttl=0");
+        let err = client.set_ex("k", b"v".to_vec(), Duration::ZERO).await.expect_err("ttl=0");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .expire("k", Duration::from_nanos(1))
-            .await
-            .expect_err("亚毫秒");
+        let err = client.expire("k", Duration::from_nanos(1)).await.expect_err("亚毫秒");
         assert!(matches!(err, RedisError::Config(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
@@ -338,9 +296,7 @@ mod tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let client =
             probe(Arc::clone(&calls)).with_retry(RetryConfig::fixed(5, Duration::from_millis(1)));
-        let _ = client
-            .set_ex("k", b"v".to_vec(), Duration::from_secs(1))
-            .await;
+        let _ = client.set_ex("k", b"v".to_vec(), Duration::from_secs(1)).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1, "相对 TTL 写入不得自动重试");
 
         let calls = Arc::new(AtomicUsize::new(0));
@@ -383,10 +339,7 @@ mod tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = probe(Arc::clone(&calls)).with_call_deadline(Duration::ZERO);
         let err = client.get("k").await.expect_err("零总 deadline");
-        assert!(matches!(
-            err,
-            RedisError::Timeout(_) | RedisError::Connection(_)
-        ));
+        assert!(matches!(err, RedisError::Timeout(_) | RedisError::Connection(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 

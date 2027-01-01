@@ -36,10 +36,7 @@ impl TxCmd {
     /// 构造 `SET key value`。
     #[must_use]
     pub fn set(key: impl Into<String>, value: impl Into<Vec<u8>>) -> Self {
-        Self::Set {
-            key: key.into(),
-            value: value.into(),
-        }
+        Self::Set { key: key.into(), value: value.into() }
     }
 
     /// 构造 `DEL key`。

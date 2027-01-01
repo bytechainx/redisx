@@ -79,14 +79,8 @@ fn pool_and_client_are_shareable_across_threads() {
 
 #[test]
 fn configs_survive_thread_boundaries() {
-    let config = RedisConfig::builder()
-        .addr("127.0.0.1:6380")
-        .db(2)
-        .build()
-        .expect("cfg");
-    let moved = std::thread::spawn(move || config.addr().to_owned())
-        .join()
-        .expect("join");
+    let config = RedisConfig::builder().addr("127.0.0.1:6380").db(2).build().expect("cfg");
+    let moved = std::thread::spawn(move || config.addr().to_owned()).join().expect("join");
     assert_eq!(moved, "127.0.0.1:6380");
     assert!(RedisClient::new(RedisConfig::default()).is_ok());
 }
@@ -154,21 +148,14 @@ async fn public_async_entrypoints_are_usable() {
     assert!(client.pipe_exec(&[TxCmd::get("k")]).await.is_err());
     // 空批量短路：未建连也返回 Ok，不触网。
     assert_eq!(client.del_many(&[]).await.expect("空 del_many"), 0);
-    assert_eq!(
-        client.pipe_exec(&[]).await.expect("空 pipe_exec"),
-        Vec::new()
-    );
-    assert!(client
-        .multi_exec(&[TxCmd::set("k", b"v".to_vec())])
-        .await
-        .is_err());
+    assert_eq!(client.pipe_exec(&[]).await.expect("空 pipe_exec"), Vec::new());
+    assert!(client.multi_exec(&[TxCmd::set("k", b"v".to_vec())]).await.is_err());
 
-    let result = with_retry(
-        &RetryConfig::fixed(1, Duration::from_millis(1)),
-        "api.surface",
-        || async { Ok::<_, RedisError>(1_u8) },
-    )
-    .await;
+    let result =
+        with_retry(&RetryConfig::fixed(1, Duration::from_millis(1)), "api.surface", || async {
+            Ok::<_, RedisError>(1_u8)
+        })
+        .await;
     assert_eq!(result.expect("retry"), 1);
 }
 
@@ -202,11 +189,7 @@ fn pubsub_feature_types_are_exported() {
 
 #[test]
 fn mode_enum_is_public_and_copy() {
-    let modes = [
-        RedisMode::Standalone,
-        RedisMode::Cluster,
-        RedisMode::Sentinel,
-    ];
+    let modes = [RedisMode::Standalone, RedisMode::Cluster, RedisMode::Sentinel];
     for mode in modes {
         let copy = mode;
         assert_eq!(format!("{mode:?}"), format!("{copy:?}"));

@@ -79,11 +79,7 @@ impl RedisClient {
         let sha: String = self
             .with_pool_conn(move |mut conn: RedisBackend| async move {
                 let sha: String = map_redis_result(
-                    redis::cmd("SCRIPT")
-                        .arg("LOAD")
-                        .arg(body)
-                        .query_async(&mut conn)
-                        .await,
+                    redis::cmd("SCRIPT").arg("LOAD").arg(body).query_async(&mut conn).await,
                 )?;
                 Ok(sha)
             })
@@ -226,9 +222,7 @@ fn should_fallback_to_eval(error: &redis::RedisError) -> bool {
     if error.code() != Some("NOPERM") {
         return false;
     }
-    let Some((_, denied)) = error
-        .detail()
-        .and_then(|detail| detail.rsplit_once(" to run the "))
+    let Some((_, denied)) = error.detail().and_then(|detail| detail.rsplit_once(" to run the "))
     else {
         return false;
     };
@@ -252,38 +246,17 @@ mod tests {
     #[test]
     fn eval_fallback_requires_noperm_for_script_cache_command() {
         for (reply, fallback) in [
-            (
-                "NOPERM User binance has no permissions to run the 'script|load' command",
-                true,
-            ),
-            (
-                "NOPERM User binance has no permissions to run the script|load command",
-                true,
-            ),
+            ("NOPERM User binance has no permissions to run the 'script|load' command", true),
+            ("NOPERM User binance has no permissions to run the script|load command", true),
             (
                 "NOPERM this user has no permissions to run the 'SCRIPT' command or its subcommand",
                 true,
             ),
-            (
-                "NOPERM User binance has no permissions to run the 'evalsha' command",
-                true,
-            ),
-            (
-                "NOPERM User script has no permissions to run the 'get' command",
-                false,
-            ),
-            (
-                "NOPERM User binance has no permissions to access a key",
-                false,
-            ),
-            (
-                "NOPERM User binance has no permissions to run the 'eval' command",
-                false,
-            ),
-            (
-                "ERR User binance has no permissions to run the 'evalsha' command",
-                false,
-            ),
+            ("NOPERM User binance has no permissions to run the 'evalsha' command", true),
+            ("NOPERM User script has no permissions to run the 'get' command", false),
+            ("NOPERM User binance has no permissions to access a key", false),
+            ("NOPERM User binance has no permissions to run the 'eval' command", false),
+            ("ERR User binance has no permissions to run the 'evalsha' command", false),
         ] {
             let error = redis::parse_redis_value(format!("-{reply}\r\n").as_bytes())
                 .expect("解析 RESP 错误回复")
@@ -296,15 +269,9 @@ mod tests {
     #[tokio::test]
     async fn script_arguments_are_validated() {
         let client = RedisPool::test_probe(Arc::new(AtomicUsize::new(0))).client();
-        let err = client
-            .eval_script("  ", &[], &[])
-            .await
-            .expect_err("空脚本");
+        let err = client.eval_script("  ", &[], &[]).await.expect_err("空脚本");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .script_load_and_eval("", &[], &[])
-            .await
-            .expect_err("空脚本");
+        let err = client.script_load_and_eval("", &[], &[]).await.expect_err("空脚本");
         assert!(matches!(err, RedisError::Config(_)));
         let err = client.eval_sha(" ", &[], &[]).await.expect_err("空 sha");
         assert!(matches!(err, RedisError::Config(_)));
@@ -330,10 +297,7 @@ mod tests {
             client.script_load_and_eval_strings("", &[], &[]).await,
             Err(RedisError::Config(_))
         ));
-        assert!(matches!(
-            client.eval_sha_string("", &[], &[]).await,
-            Err(RedisError::Config(_))
-        ));
+        assert!(matches!(client.eval_sha_string("", &[], &[]).await, Err(RedisError::Config(_))));
         assert!(matches!(
             client.eval_sha_strings("  ", &[], &[]).await,
             Err(RedisError::Config(_))

@@ -90,9 +90,7 @@ pub fn generate_lock_token() -> String {
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |delta| delta.as_nanos());
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |delta| delta.as_nanos());
     format!("lk-{nanos:x}-{:x}-{seq:x}", std::process::id())
 }
 
@@ -169,9 +167,7 @@ impl RedisClient {
             .await?;
 
         if !acquired {
-            return Err(RedisError::Conflict(format!(
-                "redis 锁竞争失败: {key_owned}"
-            )));
+            return Err(RedisError::Conflict(format!("redis 锁竞争失败: {key_owned}")));
         }
 
         let fence: i64 = self
@@ -184,11 +180,7 @@ impl RedisClient {
             return Err(RedisError::Internal(format!("redis fencing 异常: {fence}")));
         }
 
-        Ok(RedisLock {
-            key: key_owned,
-            token,
-            fence: fence.unsigned_abs(),
-        })
+        Ok(RedisLock { key: key_owned, token, fence: fence.unsigned_abs() })
     }
 }
 
@@ -198,9 +190,8 @@ impl RedisClient {
     ///
     /// 脚本执行失败或超时时返回错误。
     pub async fn lock_release(&self, lock: &RedisLock) -> RedisResult<bool> {
-        let value = self
-            .eval_script(RELEASE_LUA, &[lock.key.as_str()], &[lock.token.as_bytes()])
-            .await?;
+        let value =
+            self.eval_script(RELEASE_LUA, &[lock.key.as_str()], &[lock.token.as_bytes()]).await?;
         Ok(redis_value_as_i64(&value)? > 0)
     }
 
@@ -241,31 +232,15 @@ mod tests {
     #[tokio::test]
     async fn lock_ttl_and_key_are_validated() {
         let client = RedisPool::test_probe(Arc::new(AtomicUsize::new(0))).client();
-        let err = client
-            .lock_acquire("k", Duration::ZERO)
-            .await
-            .expect_err("ttl=0");
+        let err = client.lock_acquire("k", Duration::ZERO).await.expect_err("ttl=0");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .lock_acquire("k", Duration::from_nanos(1))
-            .await
-            .expect_err("亚毫秒");
+        let err = client.lock_acquire("k", Duration::from_nanos(1)).await.expect_err("亚毫秒");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = client
-            .lock_acquire("", Duration::from_secs(1))
-            .await
-            .expect_err("空 key");
+        let err = client.lock_acquire("", Duration::from_secs(1)).await.expect_err("空 key");
         assert!(matches!(err, RedisError::Config(_)));
 
-        let lock = RedisLock {
-            key: "k".into(),
-            token: "t".into(),
-            fence: 1,
-        };
-        let err = client
-            .lock_extend(&lock, Duration::ZERO)
-            .await
-            .expect_err("续租 ttl=0");
+        let lock = RedisLock { key: "k".into(), token: "t".into(), fence: 1 };
+        let err = client.lock_extend(&lock, Duration::ZERO).await.expect_err("续租 ttl=0");
         assert!(matches!(err, RedisError::Config(_)));
     }
 
@@ -273,45 +248,24 @@ mod tests {
     async fn lock_and_script_paths_reach_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = RedisPool::test_probe(Arc::clone(&calls)).client();
-        let err = client
-            .lock_acquire("lk", Duration::from_secs(1))
-            .await
-            .expect_err("probe");
-        assert!(
-            err.is_retryable() || matches!(err, RedisError::Internal(_)),
-            "{err}"
-        );
+        let err = client.lock_acquire("lk", Duration::from_secs(1)).await.expect_err("probe");
+        assert!(err.is_retryable() || matches!(err, RedisError::Internal(_)), "{err}");
 
-        let lock = RedisLock {
-            key: "lk".into(),
-            token: "t".into(),
-            fence: 1,
-        };
+        let lock = RedisLock { key: "lk".into(), token: "t".into(), fence: 1 };
         // probe 返回非整数值 → 解析失败
         let _ = client.lock_release(&lock).await;
         let _ = client.lock_extend(&lock, Duration::from_secs(1)).await;
         let _ = client.eval_script("return 1", &["k"], &[b"1"]).await;
-        let _ = client
-            .script_load_and_eval("return 1", &["k"], &[b"1"])
-            .await;
+        let _ = client.script_load_and_eval("return 1", &["k"], &[b"1"]).await;
         let _ = client.eval_sha("deadbeef", &["k"], &[b"1"]).await;
-        let _ = client
-            .pipeline_set(&[("a", b"1".to_vec())], Some(Duration::from_secs(1)))
-            .await;
-        assert!(
-            calls.load(Ordering::SeqCst) >= 6,
-            "扩展命令应进入池连接路径"
-        );
+        let _ = client.pipeline_set(&[("a", b"1".to_vec())], Some(Duration::from_secs(1))).await;
+        assert!(calls.load(Ordering::SeqCst) >= 6, "扩展命令应进入池连接路径");
     }
 
     #[test]
     fn lock_accessors_and_token_verification() {
         let token = generate_lock_token();
-        let lock = RedisLock {
-            key: "k".into(),
-            token: token.clone(),
-            fence: 7,
-        };
+        let lock = RedisLock { key: "k".into(), token: token.clone(), fence: 7 };
         assert_eq!(lock.key(), "k");
         assert_eq!(lock.token(), &token);
         assert_eq!(lock.fence(), 7);
@@ -337,21 +291,13 @@ mod tests {
         assert!(first.len() > 8);
 
         let other = generate_lock_token();
-        assert!(!RedisLock {
-            key: "k".into(),
-            token: first,
-            fence: 0
-        }
-        .verify_token(&other));
+        assert!(!RedisLock { key: "k".into(), token: first, fence: 0 }.verify_token(&other));
     }
 
     #[test]
     fn lock_debug_redacts_token() {
-        let lock = RedisLock {
-            key: "lock:k".into(),
-            token: "secret-lock-token-value".into(),
-            fence: 42,
-        };
+        let lock =
+            RedisLock { key: "lock:k".into(), token: "secret-lock-token-value".into(), fence: 42 };
         let debug = format!("{lock:?}");
         assert!(debug.contains("lock:k"), "debug={debug}");
         assert!(debug.contains("***"), "debug={debug}");

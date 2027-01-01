@@ -133,14 +133,7 @@ impl fmt::Debug for RedisConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RedisConfig")
             .field("addr", &redact_seed_url(&self.addr))
-            .field(
-                "nodes",
-                &self
-                    .nodes
-                    .iter()
-                    .map(|n| redact_seed_url(n))
-                    .collect::<Vec<_>>(),
-            )
+            .field("nodes", &self.nodes.iter().map(|n| redact_seed_url(n)).collect::<Vec<_>>())
             .field("sentinel_master", &self.sentinel_master)
             .field("username", &self.username)
             .field("password", &self.password.as_ref().map(|_| "***"))
@@ -246,21 +239,15 @@ impl RedisConfig {
         }
         if let Some(keepalive) = self.tcp_keepalive {
             if keepalive.is_zero() {
-                return Err(RedisError::Config(
-                    "tcp_keepalive 若设置必须 > 0".to_owned(),
-                ));
+                return Err(RedisError::Config("tcp_keepalive 若设置必须 > 0".to_owned()));
             }
         }
         if self.max_cluster_redirects == 0 {
-            return Err(RedisError::Config(
-                "max_cluster_redirects 必须 ≥ 1".to_owned(),
-            ));
+            return Err(RedisError::Config("max_cluster_redirects 必须 ≥ 1".to_owned()));
         }
         if let Some(ca_file) = self.tls_ca_file.as_deref() {
             if !self.tls {
-                return Err(RedisError::Config(
-                    "配置 tls_ca_file 时必须启用 tls".to_owned(),
-                ));
+                return Err(RedisError::Config("配置 tls_ca_file 时必须启用 tls".to_owned()));
             }
             let _ = load_tls_certificates(ca_file)?;
         }
@@ -281,12 +268,7 @@ impl RedisConfig {
 
     fn connection_addr(&self, host: String, port: u16) -> redis::ConnectionAddr {
         if self.tls {
-            redis::ConnectionAddr::TcpTls {
-                host,
-                port,
-                insecure: false,
-                tls_params: None,
-            }
+            redis::ConnectionAddr::TcpTls { host, port, insecure: false, tls_params: None }
         } else {
             redis::ConnectionAddr::Tcp(host, port)
         }
@@ -353,10 +335,7 @@ pub(crate) fn load_tls_certificates(path: &str) -> RedisResult<redis::TlsCertifi
             "tls_ca_file 未包含有效的 PEM 证书（缺少 CERTIFICATE 块）".to_owned(),
         ));
     }
-    let certs = redis::TlsCertificates {
-        client_tls: None,
-        root_cert: Some(pem),
-    };
+    let certs = redis::TlsCertificates { client_tls: None, root_cert: Some(pem) };
     redis::Client::build_with_tls("rediss://127.0.0.1:6379", certs.clone())
         .map_err(|e| RedisError::Config(format!("tls_ca_file PEM 证书解析失败: {e}")))?;
     Ok(certs)
@@ -374,11 +353,8 @@ mod tests {
     #[test]
     fn debug_redacts_password_but_keeps_username() {
         let secret = secret();
-        let cfg = RedisConfig::builder()
-            .password(secret.clone())
-            .username("alice")
-            .build()
-            .expect("cfg");
+        let cfg =
+            RedisConfig::builder().password(secret.clone()).username("alice").build().expect("cfg");
         let debug = format!("{cfg:?}");
         assert!(debug.contains("***"), "password must be redacted: {debug}");
         assert!(!debug.contains(&secret), "leaked password: {debug}");
@@ -405,11 +381,8 @@ mod tests {
     fn node_urls_are_redacted_in_debug_endpoint_and_errors() {
         let secret = secret();
         let node = format!("redis://alice:{secret}@redis.example:6379");
-        let cfg = RedisConfig::builder()
-            .mode(RedisMode::Cluster)
-            .nodes([node])
-            .build()
-            .expect("cfg");
+        let cfg =
+            RedisConfig::builder().mode(RedisMode::Cluster).nodes([node]).build().expect("cfg");
         let debug = format!("{cfg:?}");
         let endpoint = cfg.display_endpoint();
         assert!(!debug.contains(&secret), "debug={debug}");
@@ -492,27 +465,14 @@ mod tests {
     fn validate_rejects_invalid_values() {
         assert!(RedisConfig::builder().max_in_flight(0).build().is_err());
         assert!(RedisConfig::builder().db(-1).build().is_err());
-        assert!(RedisConfig::builder()
-            .max_cluster_redirects(0)
-            .build()
-            .is_err());
+        assert!(RedisConfig::builder().max_cluster_redirects(0).build().is_err());
 
         for result in [
-            RedisConfig::builder()
-                .connect_timeout(Duration::ZERO)
-                .build(),
-            RedisConfig::builder()
-                .command_timeout(Duration::ZERO)
-                .build(),
-            RedisConfig::builder()
-                .acquire_timeout(Duration::ZERO)
-                .build(),
-            RedisConfig::builder()
-                .reconnect_max_delay(Duration::ZERO)
-                .build(),
-            RedisConfig::builder()
-                .blocking_timeout(Duration::ZERO)
-                .build(),
+            RedisConfig::builder().connect_timeout(Duration::ZERO).build(),
+            RedisConfig::builder().command_timeout(Duration::ZERO).build(),
+            RedisConfig::builder().acquire_timeout(Duration::ZERO).build(),
+            RedisConfig::builder().reconnect_max_delay(Duration::ZERO).build(),
+            RedisConfig::builder().blocking_timeout(Duration::ZERO).build(),
             RedisConfig::builder().tcp_keepalive(Duration::ZERO).build(),
         ] {
             let err = result.expect_err("zero must fail");
@@ -528,10 +488,7 @@ mod tests {
             .build()
             .expect("cluster");
         assert_eq!(cluster.mode(), RedisMode::Cluster);
-        assert_eq!(
-            cluster.seed_nodes().expect("seeds"),
-            vec!["127.0.0.1:7000".to_owned()]
-        );
+        assert_eq!(cluster.seed_nodes().expect("seeds"), vec!["127.0.0.1:7000".to_owned()]);
 
         let multi = RedisConfig::builder()
             .mode(RedisMode::Cluster)
@@ -569,19 +526,10 @@ mod tests {
 
     #[test]
     fn tls_connection_info_is_secure() {
-        let cfg = RedisConfig::builder()
-            .addr("redis.example:6380")
-            .tls(true)
-            .build()
-            .expect("cfg");
+        let cfg = RedisConfig::builder().addr("redis.example:6380").tls(true).build().expect("cfg");
         let info = cfg.to_connection_info().expect("info");
         match info.addr {
-            redis::ConnectionAddr::TcpTls {
-                host,
-                port,
-                insecure,
-                tls_params,
-            } => {
+            redis::ConnectionAddr::TcpTls { host, port, insecure, tls_params } => {
                 assert_eq!(host, "redis.example");
                 assert_eq!(port, 6380);
                 assert!(!insecure, "必须强制证书校验");
@@ -604,13 +552,7 @@ mod tests {
         let tls = RedisConfig::from_url("rediss://127.0.0.1:6380/0").expect("url");
         assert!(tls.tls());
         let info = tls.to_connection_info().expect("info");
-        assert!(matches!(
-            info.addr,
-            redis::ConnectionAddr::TcpTls {
-                insecure: false,
-                ..
-            }
-        ));
+        assert!(matches!(info.addr, redis::ConnectionAddr::TcpTls { insecure: false, .. }));
 
         let unix = RedisConfig::from_url("unix:///tmp/redis.sock").expect_err("unix unsupported");
         assert!(matches!(unix, RedisError::Unsupported(_)));

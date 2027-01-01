@@ -65,9 +65,7 @@ pub(super) async fn connect_cluster(config: &RedisConfig) -> RedisResult<RedisBa
 
 pub(super) async fn connect_sentinel(config: &RedisConfig) -> RedisResult<RedisBackend> {
     if config.tls_ca_file().is_some() {
-        return Err(RedisError::Unsupported(
-            "Sentinel 模式暂不支持自定义 tls_ca_file".to_owned(),
-        ));
+        return Err(RedisError::Unsupported("Sentinel 模式暂不支持自定义 tls_ca_file".to_owned()));
     }
     let master_name = config
         .sentinel_master()
@@ -79,11 +77,7 @@ pub(super) async fn connect_sentinel(config: &RedisConfig) -> RedisResult<RedisB
         .map_err(|e| RedisError::Connection(format!("redis sentinel 客户端构建失败: {e}")))?;
 
     let node_info = SentinelNodeConnectionInfo {
-        tls_mode: if config.tls() {
-            Some(TlsMode::Secure)
-        } else {
-            None
-        },
+        tls_mode: if config.tls() { Some(TlsMode::Secure) } else { None },
         redis_connection_info: Some(redis::RedisConnectionInfo {
             db: config.db(),
             username: config.username().map(str::to_owned),

@@ -48,9 +48,7 @@ pub struct RedisPubSub {
 
 impl std::fmt::Debug for RedisPubSub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RedisPubSub")
-            .field("endpoint", &self.endpoint)
-            .finish_non_exhaustive()
+        f.debug_struct("RedisPubSub").field("endpoint", &self.endpoint).finish_non_exhaustive()
     }
 }
 
@@ -93,11 +91,7 @@ impl RedisPubSub {
             map_redis_result(subscribed)?;
         }
 
-        Ok(Self {
-            publish_conn,
-            stream: Some(pubsub.into_on_message()),
-            endpoint,
-        })
+        Ok(Self { publish_conn, stream: Some(pubsub.into_on_message()), endpoint })
     }
 
     /// 脱敏端点。
@@ -114,11 +108,7 @@ impl RedisPubSub {
     pub async fn publish(&self, channel: &str, payload: &[u8]) -> RedisResult<()> {
         let mut conn = self.publish_conn.clone();
         let _: i64 = map_redis_result(
-            redis::cmd("PUBLISH")
-                .arg(channel)
-                .arg(payload)
-                .query_async(&mut conn)
-                .await,
+            redis::cmd("PUBLISH").arg(channel).arg(payload).query_async(&mut conn).await,
         )?;
         Ok(())
     }
@@ -135,9 +125,7 @@ impl RedisPubSub {
             .stream
             .take()
             .ok_or_else(|| RedisError::Internal("PubSub stream 已被取走".to_owned()))?;
-        Ok(Box::pin(
-            stream.map(|message| RedisPubSubMessage::from_redis(&message)),
-        ))
+        Ok(Box::pin(stream.map(|message| RedisPubSubMessage::from_redis(&message))))
     }
 
     /// 取出 `Result` 消息流（只能调用一次）。
@@ -196,13 +184,7 @@ mod tests {
         assert_eq!(info.redis.username.as_deref(), Some("pubsub-user"));
         assert!(info.redis.password.is_some());
         assert_eq!(info.redis.db, 4);
-        assert!(matches!(
-            info.addr,
-            redis::ConnectionAddr::TcpTls {
-                insecure: false,
-                ..
-            }
-        ));
+        assert!(matches!(info.addr, redis::ConnectionAddr::TcpTls { insecure: false, .. }));
     }
 
     #[test]
@@ -284,10 +266,9 @@ mod tests {
         .await;
         match result {
             Ok(Ok(pubsub)) => panic!("不应连接到 127.0.0.1:1: {pubsub:?}"),
-            Ok(Err(err)) => assert!(
-                matches!(err, RedisError::Connection(_) | RedisError::Timeout(_)),
-                "{err}"
-            ),
+            Ok(Err(err)) => {
+                assert!(matches!(err, RedisError::Connection(_) | RedisError::Timeout(_)), "{err}");
+            }
             Err(_) => {}
         }
     }

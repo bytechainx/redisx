@@ -40,10 +40,7 @@ impl ConnectionLike for RedisBackend {
             Self::Probe(calls) => {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Box::pin(async {
-                    Err(redis::RedisError::from((
-                        redis::ErrorKind::IoError,
-                        "测试 driver 被调用",
-                    )))
+                    Err(redis::RedisError::from((redis::ErrorKind::IoError, "测试 driver 被调用")))
                 })
             }
         }
@@ -62,10 +59,7 @@ impl ConnectionLike for RedisBackend {
             Self::Probe(calls) => {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Box::pin(async {
-                    Err(redis::RedisError::from((
-                        redis::ErrorKind::IoError,
-                        "测试 driver 被调用",
-                    )))
+                    Err(redis::RedisError::from((redis::ErrorKind::IoError, "测试 driver 被调用")))
                 })
             }
         }

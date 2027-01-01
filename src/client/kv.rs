@@ -79,16 +79,12 @@ impl RedisClient {
     pub async fn set_ex(&self, key: &str, value: Vec<u8>, ttl: Duration) -> RedisResult<()> {
         let this = self.clone();
         let key = key.to_owned();
-        self.route_with_safety(
-            RedisRetrySafety::AmbiguousWrite,
-            "redis.set_ex",
-            move || {
-                let this = this.clone();
-                let key = key.clone();
-                let value = value.clone();
-                async move { this.set_ex_once(&key, value, ttl).await }
-            },
-        )
+        self.route_with_safety(RedisRetrySafety::AmbiguousWrite, "redis.set_ex", move || {
+            let this = this.clone();
+            let key = key.clone();
+            let value = value.clone();
+            async move { this.set_ex_once(&key, value, ttl).await }
+        })
         .await
     }
 }
@@ -232,10 +228,8 @@ impl RedisClient {
             return Ok(());
         }
         let this = self.clone();
-        let owned: Vec<(String, Vec<u8>)> = items
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_vec()))
-            .collect();
+        let owned: Vec<(String, Vec<u8>)> =
+            items.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_vec())).collect();
         self.route(RedisOperation::Mset, "redis.mset", move || {
             let this = this.clone();
             let owned = owned.clone();
@@ -248,14 +242,12 @@ impl RedisClient {
 impl RedisClient {
     async fn get_once(&self, key: &str) -> RedisResult<Option<Vec<u8>>> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::get(conn, &key).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::get(conn, &key).await }).await
     }
 
     async fn set_once(&self, key: &str, value: Vec<u8>) -> RedisResult<()> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::set(conn, &key, value).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::set(conn, &key, value).await }).await
     }
 
     async fn set_ex_once(&self, key: &str, value: Vec<u8>, ttl: Duration) -> RedisResult<()> {
@@ -266,46 +258,38 @@ impl RedisClient {
 
     async fn del_once(&self, key: &str) -> RedisResult<bool> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::del(conn, &key).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::del(conn, &key).await }).await
     }
 
     async fn exists_once(&self, key: &str) -> RedisResult<bool> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::exists(conn, &key).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::exists(conn, &key).await }).await
     }
 
     async fn incr_once(&self, key: &str, delta: i64) -> RedisResult<i64> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::incr(conn, &key, delta).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::incr(conn, &key, delta).await }).await
     }
 
     async fn expire_once(&self, key: &str, ttl: Duration) -> RedisResult<bool> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::expire(conn, &key, ttl).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::expire(conn, &key, ttl).await }).await
     }
 
     async fn ttl_once(&self, key: &str) -> RedisResult<Option<Duration>> {
         let key = key.to_owned();
-        self.with_pool_conn(move |conn| async move { kv::ttl(conn, &key).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::ttl(conn, &key).await }).await
     }
 
     async fn del_many_once(&self, keys: Vec<String>) -> RedisResult<i64> {
-        self.with_pool_conn(move |conn| async move { kv::del_many(conn, &keys).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::del_many(conn, &keys).await }).await
     }
 
     async fn mget_once(&self, keys: Vec<String>) -> RedisResult<Vec<Option<Vec<u8>>>> {
-        self.with_pool_conn(move |conn| async move { kv::mget(conn, &keys).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::mget(conn, &keys).await }).await
     }
 
     async fn mset_once(&self, items: Vec<(String, Vec<u8>)>) -> RedisResult<()> {
-        self.with_pool_conn(move |conn| async move { kv::mset(conn, &items).await })
-            .await
+        self.with_pool_conn(move |conn| async move { kv::mset(conn, &items).await }).await
     }
 }

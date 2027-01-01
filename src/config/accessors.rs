@@ -143,11 +143,7 @@ impl RedisConfig {
         let seeds = if self.nodes.is_empty() {
             redact_seed_url(&self.addr)
         } else {
-            self.nodes
-                .iter()
-                .map(|seed| redact_seed_url(seed))
-                .collect::<Vec<_>>()
-                .join(",")
+            self.nodes.iter().map(|seed| redact_seed_url(seed)).collect::<Vec<_>>().join(",")
         };
         let db = self.db;
         if self.has_password() {
