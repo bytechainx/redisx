@@ -37,10 +37,8 @@ impl RedisPoolPermit {
     pub async fn get(&self, key: &str) -> RedisResult<Option<Vec<u8>>> {
         let key = key.to_owned();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::get(conn, &key).await
-        })
-        .await
+        self.run_timed(Instant::now(), budget, move |conn| async move { kv::get(conn, &key).await })
+            .await
     }
 
     /// `SET`（无 TTL）。
@@ -79,10 +77,8 @@ impl RedisPoolPermit {
     pub async fn del(&self, key: &str) -> RedisResult<bool> {
         let key = key.to_owned();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::del(conn, &key).await
-        })
-        .await
+        self.run_timed(Instant::now(), budget, move |conn| async move { kv::del(conn, &key).await })
+            .await
     }
 
     /// `EXISTS`。
@@ -93,9 +89,11 @@ impl RedisPoolPermit {
     pub async fn exists(&self, key: &str) -> RedisResult<bool> {
         let key = key.to_owned();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::exists(conn, &key).await
-        })
+        self.run_timed(
+            Instant::now(),
+            budget,
+            move |conn| async move { kv::exists(conn, &key).await },
+        )
         .await
     }
 }
@@ -141,10 +139,8 @@ impl RedisPoolPermit {
     pub async fn ttl(&self, key: &str) -> RedisResult<Option<Duration>> {
         let key = key.to_owned();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::ttl(conn, &key).await
-        })
-        .await
+        self.run_timed(Instant::now(), budget, move |conn| async move { kv::ttl(conn, &key).await })
+            .await
     }
 
     /// `PING`。
@@ -172,9 +168,11 @@ impl RedisPoolPermit {
         }
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::mget(conn, &keys).await
-        })
+        self.run_timed(
+            Instant::now(),
+            budget,
+            move |conn| async move { kv::mget(conn, &keys).await },
+        )
         .await
     }
 
@@ -189,14 +187,14 @@ impl RedisPoolPermit {
         if items.is_empty() {
             return Ok(());
         }
-        let items: Vec<(String, Vec<u8>)> = items
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_vec()))
-            .collect();
+        let items: Vec<(String, Vec<u8>)> =
+            items.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_vec())).collect();
         let budget = self.inner.command_timeout;
-        self.run_timed(Instant::now(), budget, move |conn| async move {
-            kv::mset(conn, &items).await
-        })
+        self.run_timed(
+            Instant::now(),
+            budget,
+            move |conn| async move { kv::mset(conn, &items).await },
+        )
         .await
     }
 

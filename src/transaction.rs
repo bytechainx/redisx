@@ -67,10 +67,8 @@ impl RedisClient {
         if items.is_empty() {
             return Ok(());
         }
-        let cmds: Vec<TxCmd> = items
-            .iter()
-            .map(|(key, value)| TxCmd::set(*key, (*value).to_vec()))
-            .collect();
+        let cmds: Vec<TxCmd> =
+            items.iter().map(|(key, value)| TxCmd::set(*key, (*value).to_vec())).collect();
         self.multi_exec(&cmds).await.map(|_| ())
     }
 }
@@ -85,13 +83,7 @@ mod tests {
     #[test]
     fn tx_cmd_constructors_and_accessors() {
         let set = TxCmd::set("k", b"v".to_vec());
-        assert_eq!(
-            set,
-            TxCmd::Set {
-                key: "k".to_owned(),
-                value: b"v".to_vec()
-            }
-        );
+        assert_eq!(set, TxCmd::Set { key: "k".to_owned(), value: b"v".to_vec() });
         assert_eq!(set.command_name(), "SET");
         assert_eq!(set.key(), "k");
 
@@ -106,12 +98,7 @@ mod tests {
         let get = TxCmd::get("k");
         assert_eq!(get.command_name(), "GET");
         assert_eq!(get.key(), "k");
-        assert_eq!(
-            get,
-            TxCmd::Get {
-                key: "k".to_owned()
-            }
-        );
+        assert_eq!(get, TxCmd::Get { key: "k".to_owned() });
 
         assert_eq!(TxCmd::set("k", b"v".to_vec()), set);
     }
@@ -125,10 +112,7 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 0);
 
         // pipe_exec 空入参短路为 Ok(vec![])，不触达 driver。
-        assert_eq!(
-            client.pipe_exec(&[]).await.expect("空 PIPELINE"),
-            Vec::new()
-        );
+        assert_eq!(client.pipe_exec(&[]).await.expect("空 PIPELINE"), Vec::new());
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
@@ -139,18 +123,11 @@ mod tests {
         client.multi_set(&[]).await.expect("空 MSET");
         assert_eq!(calls.load(Ordering::SeqCst), 0);
 
-        let err = client
-            .multi_exec(&[TxCmd::set("k", b"v".to_vec())])
-            .await
-            .expect_err("probe");
+        let err = client.multi_exec(&[TxCmd::set("k", b"v".to_vec())]).await.expect_err("probe");
         assert!(matches!(err, RedisError::Connection(_)), "{err}");
 
         let err = client
-            .multi_exec(&[
-                TxCmd::del("a"),
-                TxCmd::incr("b"),
-                TxCmd::set("c", b"1".to_vec()),
-            ])
+            .multi_exec(&[TxCmd::del("a"), TxCmd::incr("b"), TxCmd::set("c", b"1".to_vec())])
             .await
             .expect_err("probe");
         assert!(matches!(err, RedisError::Connection(_)));

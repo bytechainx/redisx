@@ -58,9 +58,7 @@ impl RedisPool {
             }
         }
         let permit = self.acquire().await?;
-        permit
-            .execute_with_budget(Instant::now(), command_budget, f)
-            .await
+        permit.execute_with_budget(Instant::now(), command_budget, f).await
     }
 
     async fn run_total<F, Fut, T>(&self, total: Option<Duration>, f: F) -> RedisResult<T>
@@ -74,8 +72,6 @@ impl RedisPool {
             None => self.inner.acquire_timeout,
         };
         let permit = self.acquire_with_timeout(acquire_budget).await?;
-        permit
-            .execute_with_total_deadline(started_at, total, f)
-            .await
+        permit.execute_with_total_deadline(started_at, total, f).await
     }
 }

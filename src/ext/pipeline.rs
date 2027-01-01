@@ -29,15 +29,11 @@ impl RedisClient {
         }
         if let Some(ttl) = ttl {
             if ttl.is_zero() || ttl.as_millis() == 0 {
-                return Err(RedisError::Config(
-                    "pipeline TTL 不能为 0 或亚毫秒".to_owned(),
-                ));
+                return Err(RedisError::Config("pipeline TTL 不能为 0 或亚毫秒".to_owned()));
             }
         }
-        let owned: Vec<(String, Vec<u8>)> = items
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), value.clone()))
-            .collect();
+        let owned: Vec<(String, Vec<u8>)> =
+            items.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect();
         let ttl_ms = match ttl {
             None => None,
             Some(ttl) => Some(
@@ -50,11 +46,7 @@ impl RedisClient {
             pipe.atomic();
             for (key, value) in &owned {
                 if let Some(millis) = ttl_ms {
-                    pipe.cmd("PSETEX")
-                        .arg(key)
-                        .arg(millis)
-                        .arg(value.as_slice())
-                        .ignore();
+                    pipe.cmd("PSETEX").arg(key).arg(millis).arg(value.as_slice()).ignore();
                 } else {
                     pipe.cmd("SET").arg(key).arg(value.as_slice()).ignore();
                 }

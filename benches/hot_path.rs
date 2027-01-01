@@ -33,10 +33,7 @@ fn main() {
 
     // 预热
     for _ in 0..3 {
-        let config = RedisConfig::builder()
-            .addr("127.0.0.1:6379")
-            .build()
-            .expect("build 应成功");
+        let config = RedisConfig::builder().addr("127.0.0.1:6379").build().expect("build 应成功");
         black_box(config.validate().is_ok());
     }
 
@@ -49,10 +46,7 @@ fn main() {
     let start = Instant::now();
     for i in 0..n {
         // 配置构建 + 校验（fail-fast 路径）
-        let built = RedisConfig::builder()
-            .addr("127.0.0.1:6379")
-            .build()
-            .expect("build 应成功");
+        let built = RedisConfig::builder().addr("127.0.0.1:6379").build().expect("build 应成功");
         built.validate().expect("validate 应成功");
         black_box(built.addr());
         black_box(built.mode());
@@ -66,9 +60,6 @@ fn main() {
     let elapsed = start.elapsed();
     #[expect(clippy::print_stdout, reason = "基准测试需要向标准输出打印耗时统计")]
     {
-        println!(
-            "bench_redisx_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
-            elapsed / n
-        );
+        println!("bench_redisx_hot_path: iters={n} total={elapsed:?} per_iter={:?}", elapsed / n);
     }
 }

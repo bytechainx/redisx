@@ -57,12 +57,7 @@ fn assert_positioning() {
 #[test]
 fn assert_config_governance() {
     assert_eq!(ENV_PREFIX, "FOUNDATIONX_REDISX_");
-    for key in [
-        redisx::ENV_ADDR,
-        redisx::ENV_PASSWORD,
-        redisx::ENV_DB,
-        redisx::ENV_MODE,
-    ] {
+    for key in [redisx::ENV_ADDR, redisx::ENV_PASSWORD, redisx::ENV_DB, redisx::ENV_MODE] {
         assert!(key.starts_with(ENV_PREFIX), "key={key}");
     }
 
@@ -146,9 +141,7 @@ async fn assert_connection_backpressure() {
     assert!(!pool.liveness());
 
     // close(timeout) 在空闲池上立即成功，并拒绝后续请求。
-    pool.close(Duration::from_millis(200))
-        .await
-        .expect("空闲池 close 应立即成功");
+    pool.close(Duration::from_millis(200)).await.expect("空闲池 close 应立即成功");
     assert!(pool.is_closed());
     assert!(pool.ping().await.is_err(), "关闭后不得 ping 成功");
 }
@@ -158,10 +151,7 @@ async fn assert_connection_backpressure() {
 #[tokio::test]
 async fn assert_retry_and_side_effect_safety() {
     // 命令重试安全分类。
-    assert_eq!(
-        RedisOperation::Get.retry_safety(),
-        RedisRetrySafety::ReadOnly
-    );
+    assert_eq!(RedisOperation::Get.retry_safety(), RedisRetrySafety::ReadOnly);
     // MSET 与 SET 同为固定值写入：分类统一为 AmbiguousWrite（不自动重试），
     // 符合规格 S-4「结果不明的命令永远只执行一次」的保守原则
     for ambiguous in [
@@ -171,29 +161,16 @@ async fn assert_retry_and_side_effect_safety() {
         RedisOperation::Expire,
         RedisOperation::Mset,
     ] {
-        assert_eq!(
-            ambiguous.retry_safety(),
-            RedisRetrySafety::AmbiguousWrite,
-            "{ambiguous:?}"
-        );
-        assert!(
-            !ambiguous.allows_automatic_retry(),
-            "{ambiguous:?} 不得自动重试"
-        );
+        assert_eq!(ambiguous.retry_safety(), RedisRetrySafety::AmbiguousWrite, "{ambiguous:?}");
+        assert!(!ambiguous.allows_automatic_retry(), "{ambiguous:?} 不得自动重试");
     }
     for never in [RedisOperation::Incr, RedisOperation::Publish] {
         assert_eq!(never.retry_safety(), RedisRetrySafety::NeverAutomatic);
         assert!(!never.allows_automatic_retry());
     }
     assert!(RedisOperation::Get.allows_automatic_retry());
-    assert_eq!(
-        RedisOperation::Get.atomicity(),
-        RedisAtomicity::SingleCommand
-    );
-    assert_eq!(
-        RedisOperation::Mget.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
+    assert_eq!(RedisOperation::Get.atomicity(), RedisAtomicity::SingleCommand);
+    assert_eq!(RedisOperation::Mget.atomicity(), RedisAtomicity::MultiKeySingleSlot);
 
     // 指数退避单调且封顶；抖动有界。
     let retry = RetryConfig::exponential(5, Duration::from_millis(50), Duration::from_secs(2));
@@ -203,10 +180,7 @@ async fn assert_retry_and_side_effect_safety() {
     let jittered = RetryConfig::jittered(Duration::from_millis(100), 42);
     assert!(jittered <= Duration::from_millis(100));
     assert!(jittered >= Duration::from_millis(50));
-    assert_eq!(
-        jittered,
-        RetryConfig::jittered(Duration::from_millis(100), 42)
-    );
+    assert_eq!(jittered, RetryConfig::jittered(Duration::from_millis(100), 42));
 
     // 只对可重试错误进入重试环；业务拒绝只尝试一次。
     let mut retryable_calls = 0_u32;
@@ -236,15 +210,11 @@ async fn assert_retry_and_side_effect_safety() {
 fn assert_acceptance() {
     let manifest = env!("CARGO_MANIFEST_DIR");
     assert!(
-        std::path::Path::new(manifest)
-            .join("benches/hot_path.rs")
-            .is_file(),
+        std::path::Path::new(manifest).join("benches/hot_path.rs").is_file(),
         "微基准应随 crate 提供"
     );
     assert!(
-        std::path::Path::new(manifest)
-            .join("docs/标准.md")
-            .is_file(),
+        std::path::Path::new(manifest).join("docs/标准.md").is_file(),
         "标准文档应随 crate 提供"
     );
     // 离线约束：默认配置指向 127.0.0.1:6379，用例不依赖真实服务。

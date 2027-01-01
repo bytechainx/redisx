@@ -19,9 +19,7 @@ pub(super) fn redis_value_as_i64(value: &redis::Value) -> RedisResult<i64> {
         redis::Value::SimpleString(text) => text
             .parse()
             .map_err(|_| RedisError::Internal(format!("redis Lua status 无法解析: {text}"))),
-        _ => Err(RedisError::Internal(
-            "redis Lua 返回了非整数类型".to_owned(),
-        )),
+        _ => Err(RedisError::Internal("redis Lua 返回了非整数类型".to_owned())),
     }
 }
 
@@ -36,9 +34,7 @@ fn redis_value_as_scalar_string(value: &redis::Value) -> RedisResult<String> {
         }
         redis::Value::Int(number) => Ok(number.to_string()),
         redis::Value::Okay => Ok("OK".to_owned()),
-        _ => Err(RedisError::Internal(
-            "redis Lua 返回了非标量字符串类型".to_owned(),
-        )),
+        _ => Err(RedisError::Internal("redis Lua 返回了非标量字符串类型".to_owned())),
     }
 }
 
@@ -70,14 +66,8 @@ mod tests {
         assert_eq!(redis_value_as_i64(&redis::Value::Int(42)).expect("int"), 42);
         assert_eq!(redis_value_as_i64(&redis::Value::Okay).expect("ok"), 1);
         assert_eq!(redis_value_as_i64(&redis::Value::Nil).expect("nil"), 0);
-        assert_eq!(
-            redis_value_as_i64(&redis::Value::BulkString(b"9".to_vec())).expect("bulk"),
-            9
-        );
-        assert_eq!(
-            redis_value_as_i64(&redis::Value::SimpleString("3".into())).expect("simple"),
-            3
-        );
+        assert_eq!(redis_value_as_i64(&redis::Value::BulkString(b"9".to_vec())).expect("bulk"), 9);
+        assert_eq!(redis_value_as_i64(&redis::Value::SimpleString("3".into())).expect("simple"), 3);
         assert!(redis_value_as_i64(&redis::Value::BulkString(b"not-int".to_vec())).is_err());
         assert!(redis_value_as_i64(&redis::Value::SimpleString("x".into())).is_err());
         assert!(redis_value_as_i64(&redis::Value::Array(vec![])).is_err());
@@ -85,10 +75,7 @@ mod tests {
 
     #[test]
     fn lua_typed_string_conversion_matrix() {
-        assert_eq!(
-            redis_value_as_optional_string(&redis::Value::Nil).expect("nil"),
-            None
-        );
+        assert_eq!(redis_value_as_optional_string(&redis::Value::Nil).expect("nil"), None);
         assert_eq!(
             redis_value_as_optional_string(&redis::Value::SimpleString("hello".into()))
                 .expect("simple"),
@@ -136,18 +123,11 @@ mod tests {
                 redis::Value::Okay,
             ]))
             .expect("mixed array"),
-            vec![
-                "ok".to_owned(),
-                "val".to_owned(),
-                "0".to_owned(),
-                "OK".to_owned()
-            ]
+            vec!["ok".to_owned(), "val".to_owned(), "0".to_owned(), "OK".to_owned()]
         );
         assert!(redis_value_as_strings(&redis::Value::Array(vec![redis::Value::Nil])).is_err());
-        assert!(
-            redis_value_as_strings(&redis::Value::Array(vec![redis::Value::Array(vec![])]))
-                .is_err()
-        );
+        assert!(redis_value_as_strings(&redis::Value::Array(vec![redis::Value::Array(vec![])]))
+            .is_err());
         assert!(matches!(
             redis_value_as_strings(&redis::Value::Array(vec![redis::Value::BulkString(vec![
                 0xff

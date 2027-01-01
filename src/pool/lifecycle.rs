@@ -36,11 +36,8 @@ impl RedisPool {
 
         if let Some(name) = config.client_name() {
             let mut conn = backend.clone();
-            let _: redis::RedisResult<()> = redis::cmd("CLIENT")
-                .arg("SETNAME")
-                .arg(name)
-                .query_async(&mut conn)
-                .await;
+            let _: redis::RedisResult<()> =
+                redis::cmd("CLIENT").arg("SETNAME").arg(name).query_async(&mut conn).await;
         }
 
         for _ in 0..config.warmup_count() {
@@ -123,12 +120,8 @@ impl RedisPool {
             }
         };
         if budget.is_zero() {
-            self.inner
-                .acquire_timeout_count
-                .fetch_add(1, Ordering::Relaxed);
-            return Err(RedisError::Timeout(
-                "redis 获取 in-flight 许可预算为 0".to_owned(),
-            ));
+            self.inner.acquire_timeout_count.fetch_add(1, Ordering::Relaxed);
+            return Err(RedisError::Timeout("redis 获取 in-flight 许可预算为 0".to_owned()));
         }
 
         self.inner.waiters.fetch_add(1, Ordering::SeqCst);
@@ -143,17 +136,11 @@ impl RedisPool {
                     return Err(RedisError::Connection("redis 连接池已关闭".to_owned()));
                 }
                 self.inner.in_flight.fetch_add(1, Ordering::SeqCst);
-                Ok(RedisPoolPermit {
-                    inner: Arc::clone(&self.inner),
-                    backend,
-                    _permit: permit,
-                })
+                Ok(RedisPoolPermit { inner: Arc::clone(&self.inner), backend, _permit: permit })
             }
             Ok(Err(_)) => Err(RedisError::Connection("redis 背压信号量已关闭".to_owned())),
             Err(_) => {
-                self.inner
-                    .acquire_timeout_count
-                    .fetch_add(1, Ordering::Relaxed);
+                self.inner.acquire_timeout_count.fetch_add(1, Ordering::Relaxed);
                 Err(RedisError::Timeout(format!(
                     "redis 获取 in-flight 许可超时（max={}）",
                     self.inner.max_in_flight
@@ -164,9 +151,6 @@ impl RedisPool {
 
     #[cfg(test)]
     pub(crate) fn test_probe(driver_calls: Arc<AtomicUsize>) -> Self {
-        Self::from_parts(
-            RedisConfig::default(),
-            Some(RedisBackend::Probe(driver_calls)),
-        )
+        Self::from_parts(RedisConfig::default(), Some(RedisBackend::Probe(driver_calls)))
     }
 }

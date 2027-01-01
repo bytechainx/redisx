@@ -300,11 +300,7 @@ impl RedisPool {
         let connected = self.inner.backend.is_some();
         let closed = self.is_closed();
         RedisPoolStats {
-            open: if connected && !closed {
-                self.inner.max_in_flight
-            } else {
-                0
-            },
+            open: if connected && !closed { self.inner.max_in_flight } else { 0 },
             in_flight: self.inner.in_flight.load(Ordering::Relaxed),
             waiters: self.inner.waiters.load(Ordering::Relaxed),
         }
@@ -451,14 +447,8 @@ mod tests {
         assert_eq!(pool.stats().open, 0);
         assert_eq!(pool.command_lanes(), RedisConfig::default().max_in_flight());
         assert!(pool.endpoint().starts_with("redis://"));
-        assert_eq!(
-            pool.command_timeout(),
-            RedisConfig::default().command_timeout()
-        );
-        assert_eq!(
-            pool.reconnect_max_delay(),
-            RedisConfig::default().reconnect_max_delay()
-        );
+        assert_eq!(pool.command_timeout(), RedisConfig::default().command_timeout());
+        assert_eq!(pool.reconnect_max_delay(), RedisConfig::default().reconnect_max_delay());
         assert!(pool.tcp_keepalive().is_none());
         assert_eq!(pool.metrics_snapshot(), RedisMetricsSnapshot::default());
 
@@ -508,10 +498,7 @@ mod tests {
         let permit = pool.acquire().await.expect("permit");
         assert_eq!(pool.stats().in_flight, 1);
         assert_eq!(permit.endpoint(), pool.endpoint());
-        assert_eq!(
-            permit.command_timeout(),
-            RedisConfig::default().command_timeout()
-        );
+        assert_eq!(permit.command_timeout(), RedisConfig::default().command_timeout());
         let err = permit.get("k").await.expect_err("probe");
         assert!(matches!(err, RedisError::Connection(_)));
         drop(permit);
@@ -524,9 +511,7 @@ mod tests {
         let pool = RedisPool::test_probe(Arc::clone(&calls));
         let _ = pool.get("k").await;
         let _ = pool.set("k", b"v".to_vec()).await;
-        let _ = pool
-            .set_ex("k", b"v".to_vec(), Duration::from_secs(1))
-            .await;
+        let _ = pool.set_ex("k", b"v".to_vec(), Duration::from_secs(1)).await;
         let _ = pool.del("k").await;
         let _ = pool.exists("k").await;
         let _ = pool.incr("k", 1).await;
@@ -534,25 +519,16 @@ mod tests {
         let _ = pool.ttl("k").await;
         let _ = pool.ping().await;
         let _ = pool.health_check().await;
-        assert!(
-            calls.load(Ordering::SeqCst) >= 10,
-            "应多次进入 probe driver"
-        );
+        assert!(calls.load(Ordering::SeqCst) >= 10, "应多次进入 probe driver");
     }
 
     #[tokio::test]
     async fn invalid_ttl_fails_before_driver() {
         let calls = Arc::new(AtomicUsize::new(0));
         let pool = RedisPool::test_probe(Arc::clone(&calls));
-        let err = pool
-            .set_ex("k", b"v".to_vec(), Duration::ZERO)
-            .await
-            .expect_err("ttl=0");
+        let err = pool.set_ex("k", b"v".to_vec(), Duration::ZERO).await.expect_err("ttl=0");
         assert!(matches!(err, RedisError::Config(_)));
-        let err = pool
-            .expire("k", Duration::from_nanos(1))
-            .await
-            .expect_err("亚毫秒");
+        let err = pool.expire("k", Duration::from_nanos(1)).await.expect_err("亚毫秒");
         assert!(matches!(err, RedisError::Config(_)));
         assert_eq!(calls.load(Ordering::SeqCst), 0, "TTL 非法时不得触达 driver");
     }
@@ -586,11 +562,7 @@ mod tests {
             .await
             .expect_err("零预算");
         assert!(matches!(err, RedisError::Timeout(_)));
-        assert_eq!(
-            pool.metrics_snapshot().acquire_timeout,
-            0,
-            "入口拦截不计入 acquire 超时"
-        );
+        assert_eq!(pool.metrics_snapshot().acquire_timeout, 0, "入口拦截不计入 acquire 超时");
     }
 
     #[tokio::test]
@@ -656,10 +628,7 @@ mod tests {
         match result {
             Ok(Ok(pool)) => panic!("不应连接到 127.0.0.1:1: {pool:?}"),
             Ok(Err(err)) => {
-                assert!(
-                    matches!(err, RedisError::Connection(_) | RedisError::Timeout(_)),
-                    "{err}"
-                );
+                assert!(matches!(err, RedisError::Connection(_) | RedisError::Timeout(_)), "{err}");
             }
             Err(_) => {}
         }
@@ -692,46 +661,24 @@ mod tests {
             Vec::<Option<Vec<u8>>>::new()
         );
         permit.mset(&[]).await.expect("permit empty mset");
-        assert_eq!(
-            permit.del_many(&[]).await.expect("permit empty del_many"),
-            0
-        );
-        assert_eq!(
-            permit.pipe_exec(&[]).await.expect("permit empty pipe_exec"),
-            Vec::new()
-        );
-        assert_eq!(
-            calls.load(Ordering::SeqCst),
-            0,
-            "permit 空批量不应触达 driver"
-        );
+        assert_eq!(permit.del_many(&[]).await.expect("permit empty del_many"), 0);
+        assert_eq!(permit.pipe_exec(&[]).await.expect("permit empty pipe_exec"), Vec::new());
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "permit 空批量不应触达 driver");
 
         // Permit 侧非空批量：每项均进入 probe driver
         let _ = permit.mget(&["k"]).await.expect_err("probe mget");
-        let _ = permit
-            .mset(&[("k", b"v".as_slice())])
-            .await
-            .expect_err("probe mset");
+        let _ = permit.mset(&[("k", b"v".as_slice())]).await.expect_err("probe mset");
         let _ = permit.del_many(&["k"]).await.expect_err("probe del_many");
-        let _ = permit
-            .pipe_exec(&[TxCmd::get("k")])
-            .await
-            .expect_err("probe pipe_exec");
+        let _ = permit.pipe_exec(&[TxCmd::get("k")]).await.expect_err("probe pipe_exec");
         assert_eq!(calls.load(Ordering::SeqCst), 4);
         drop(permit);
         assert_eq!(pool.stats().in_flight, 0);
 
         // Pool 侧批量入口：每项进入 probe driver 并正确归还 lane
         let _ = pool.mget(&["k"]).await.expect_err("pool mget");
-        let _ = pool
-            .mset(&[("k", b"v".as_slice())])
-            .await
-            .expect_err("pool mset");
+        let _ = pool.mset(&[("k", b"v".as_slice())]).await.expect_err("pool mset");
         let _ = pool.del_many(&["k"]).await.expect_err("pool del_many");
-        let _ = pool
-            .pipe_exec(&[TxCmd::get("k")])
-            .await
-            .expect_err("pool pipe_exec");
+        let _ = pool.pipe_exec(&[TxCmd::get("k")]).await.expect_err("pool pipe_exec");
         assert_eq!(calls.load(Ordering::SeqCst), 8);
         assert_eq!(pool.stats().in_flight, 0);
     }

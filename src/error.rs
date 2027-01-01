@@ -54,10 +54,7 @@ impl RedisError {
     /// 重试它们只会重复失败或放大副作用。
     #[must_use]
     pub fn is_retryable(&self) -> bool {
-        matches!(
-            self,
-            Self::Connection(_) | Self::Transient(_) | Self::Timeout(_) | Self::Io(_)
-        )
+        matches!(self, Self::Connection(_) | Self::Transient(_) | Self::Timeout(_) | Self::Io(_))
     }
 
     /// 稳定的分类标签，便于日志与指标低基数打点。
@@ -116,14 +113,8 @@ mod tests {
         assert!(err.to_string().contains("boom"));
         assert_eq!(RedisError::Config(String::new()).label(), "config");
         assert_eq!(RedisError::Backend(String::new()).label(), "backend");
-        assert_eq!(
-            RedisError::Serialization(String::new()).label(),
-            "serialization"
-        );
-        assert_eq!(
-            RedisError::Unsupported(String::new()).label(),
-            "unsupported"
-        );
+        assert_eq!(RedisError::Serialization(String::new()).label(), "serialization");
+        assert_eq!(RedisError::Unsupported(String::new()).label(), "unsupported");
         assert_eq!(RedisError::Transient(String::new()).label(), "transient");
         assert_eq!(RedisError::Conflict(String::new()).label(), "conflict");
         assert_eq!(RedisError::Missing(String::new()).label(), "missing");

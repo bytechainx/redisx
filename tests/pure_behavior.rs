@@ -56,59 +56,28 @@ fn error_mapping_classifies_and_marks_retryability() {
     // 文本细分：LOADING/TRYAGAIN 可重试，NOAUTH/WRONGPASS 不可重试，READONLY 归连接类
     assert!(mapped(redis::ErrorKind::ResponseError, "LOADING Redis is loading").is_retryable());
     assert!(mapped(redis::ErrorKind::ResponseError, "TRYAGAIN later").is_retryable());
-    assert!(!mapped(
-        redis::ErrorKind::ResponseError,
-        "NOAUTH Authentication required"
-    )
-    .is_retryable());
+    assert!(
+        !mapped(redis::ErrorKind::ResponseError, "NOAUTH Authentication required").is_retryable()
+    );
     assert!(!mapped(redis::ErrorKind::ResponseError, "WRONGPASS invalid").is_retryable());
     assert!(mapped(redis::ErrorKind::ResponseError, "READONLY You can't write").is_retryable());
 
     // 分类标签稳定，便于低基数打点
-    assert_eq!(
-        mapped(redis::ErrorKind::IoError, "io").label(),
-        "connection"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::ClusterDown, "down").label(),
-        "connection"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::TryAgain, "retry").label(),
-        "transient"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::Moved, "moved").label(),
-        "transient"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::InvalidClientConfig, "cfg").label(),
-        "config"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::AuthenticationFailed, "auth").label(),
-        "backend"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::ExecAbortError, "abort").label(),
-        "conflict"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::NoScriptError, "noscript").label(),
-        "missing"
-    );
-    assert_eq!(
-        mapped(redis::ErrorKind::TypeError, "type").label(),
-        "internal"
-    );
+    assert_eq!(mapped(redis::ErrorKind::IoError, "io").label(), "connection");
+    assert_eq!(mapped(redis::ErrorKind::ClusterDown, "down").label(), "connection");
+    assert_eq!(mapped(redis::ErrorKind::TryAgain, "retry").label(), "transient");
+    assert_eq!(mapped(redis::ErrorKind::Moved, "moved").label(), "transient");
+    assert_eq!(mapped(redis::ErrorKind::InvalidClientConfig, "cfg").label(), "config");
+    assert_eq!(mapped(redis::ErrorKind::AuthenticationFailed, "auth").label(), "backend");
+    assert_eq!(mapped(redis::ErrorKind::ExecAbortError, "abort").label(), "conflict");
+    assert_eq!(mapped(redis::ErrorKind::NoScriptError, "noscript").label(), "missing");
+    assert_eq!(mapped(redis::ErrorKind::TypeError, "type").label(), "internal");
 
     // Nothing 泄漏到 Ok 路径
     assert_eq!(map_redis_result(Ok(7usize)).expect("ok"), 7);
-    let err = map_redis_result::<()>(Err(redis::RedisError::from((
-        redis::ErrorKind::IoError,
-        "io",
-    ))))
-    .expect_err("err");
+    let err =
+        map_redis_result::<()>(Err(redis::RedisError::from((redis::ErrorKind::IoError, "io"))))
+            .expect_err("err");
     assert!(err.is_retryable());
 }
 
@@ -121,11 +90,7 @@ fn retry_backoff_is_exponential_capped_and_deterministic() {
     assert_eq!(config.backoff_for(2), Duration::from_millis(20));
     assert_eq!(config.backoff_for(3), Duration::from_millis(40));
     assert_eq!(config.backoff_for(4), Duration::from_millis(80));
-    assert_eq!(
-        config.backoff_for(u32::MAX),
-        Duration::from_millis(80),
-        "退避必须封顶"
-    );
+    assert_eq!(config.backoff_for(u32::MAX), Duration::from_millis(80), "退避必须封顶");
 
     // 固定间隔策略
     let fixed = RetryConfig::fixed(3, Duration::from_millis(25));
@@ -152,15 +117,9 @@ fn retry_backoff_is_exponential_capped_and_deterministic() {
         let first = RetryConfig::jittered(backoff, seed);
         assert_eq!(first, RetryConfig::jittered(backoff, seed));
         assert!(first <= backoff, "抖动不得放大退避: {first:?}");
-        assert!(
-            first >= Duration::from_millis(500),
-            "抖动下界 0.5×: {first:?}"
-        );
+        assert!(first >= Duration::from_millis(500), "抖动下界 0.5×: {first:?}");
     }
-    assert_ne!(
-        RetryConfig::jittered(backoff, 1),
-        RetryConfig::jittered(backoff, 2)
-    );
+    assert_ne!(RetryConfig::jittered(backoff, 1), RetryConfig::jittered(backoff, 2));
 
     // accessor 与默认值
     let default = RetryConfig::default();
@@ -170,10 +129,7 @@ fn retry_backoff_is_exponential_capped_and_deterministic() {
     assert!(default.jitter());
     assert!(default.deadline().is_none());
     assert_eq!(
-        default
-            .clone()
-            .with_deadline(Duration::from_secs(1))
-            .deadline(),
+        default.clone().with_deadline(Duration::from_secs(1)).deadline(),
         Some(Duration::from_secs(1))
     );
     assert!(!default.without_jitter().jitter());
@@ -239,129 +195,59 @@ async fn retry_only_retries_retryable_errors_within_budget() {
 
 #[test]
 fn retry_safety_and_atomicity_contracts() {
-    let read_only = [
-        RedisOperation::Get,
-        RedisOperation::Exists,
-        RedisOperation::Ttl,
-        RedisOperation::Mget,
-    ];
+    let read_only =
+        [RedisOperation::Get, RedisOperation::Exists, RedisOperation::Ttl, RedisOperation::Mget];
     for operation in read_only {
-        assert_eq!(
-            operation.retry_safety(),
-            RedisRetrySafety::ReadOnly,
-            "op={operation:?}"
-        );
+        assert_eq!(operation.retry_safety(), RedisRetrySafety::ReadOnly, "op={operation:?}");
         assert!(operation.allows_automatic_retry(), "op={operation:?}");
     }
-    for operation in [
-        RedisOperation::Get,
-        RedisOperation::Exists,
-        RedisOperation::Ttl,
-    ] {
-        assert_eq!(
-            operation.atomicity(),
-            RedisAtomicity::SingleCommand,
-            "op={operation:?}"
-        );
+    for operation in [RedisOperation::Get, RedisOperation::Exists, RedisOperation::Ttl] {
+        assert_eq!(operation.atomicity(), RedisAtomicity::SingleCommand, "op={operation:?}");
     }
-    assert_eq!(
-        RedisOperation::Mget.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
-    assert_eq!(
-        RedisOperation::Mset.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
-    assert_eq!(
-        RedisOperation::DeleteMany.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
+    assert_eq!(RedisOperation::Mget.atomicity(), RedisAtomicity::MultiKeySingleSlot);
+    assert_eq!(RedisOperation::Mset.atomicity(), RedisAtomicity::MultiKeySingleSlot);
+    assert_eq!(RedisOperation::DeleteMany.atomicity(), RedisAtomicity::MultiKeySingleSlot);
     // MSET 与 SET 同为固定值写入：分类统一为 AmbiguousWrite（不自动重试）；
     // atomicity 仍为 MultiKeySingleSlot，故不并入下方 SingleCommand 列表
-    assert_eq!(
-        RedisOperation::Mset.retry_safety(),
-        RedisRetrySafety::AmbiguousWrite
-    );
+    assert_eq!(RedisOperation::Mset.retry_safety(), RedisRetrySafety::AmbiguousWrite);
     assert!(!RedisOperation::Mset.allows_automatic_retry());
 
-    for operation in [
-        RedisOperation::Set,
-        RedisOperation::Delete,
-        RedisOperation::Expire,
-    ] {
-        assert_eq!(
-            operation.retry_safety(),
-            RedisRetrySafety::AmbiguousWrite,
-            "op={operation:?}"
-        );
+    for operation in [RedisOperation::Set, RedisOperation::Delete, RedisOperation::Expire] {
+        assert_eq!(operation.retry_safety(), RedisRetrySafety::AmbiguousWrite, "op={operation:?}");
         assert!(!operation.allows_automatic_retry(), "op={operation:?}");
         assert_eq!(operation.atomicity(), RedisAtomicity::SingleCommand);
     }
     // DEL 多键：同为 AmbiguousWrite，但原子性是多 key 单槽位而非单命令。
-    assert_eq!(
-        RedisOperation::DeleteMany.retry_safety(),
-        RedisRetrySafety::AmbiguousWrite
-    );
+    assert_eq!(RedisOperation::DeleteMany.retry_safety(), RedisRetrySafety::AmbiguousWrite);
     assert!(!RedisOperation::DeleteMany.allows_automatic_retry());
-    assert_eq!(
-        RedisOperation::DeleteMany.atomicity(),
-        RedisAtomicity::MultiKeySingleSlot
-    );
+    assert_eq!(RedisOperation::DeleteMany.atomicity(), RedisAtomicity::MultiKeySingleSlot);
     for operation in [RedisOperation::Incr, RedisOperation::Publish] {
-        assert_eq!(
-            operation.retry_safety(),
-            RedisRetrySafety::NeverAutomatic,
-            "op={operation:?}"
-        );
+        assert_eq!(operation.retry_safety(), RedisRetrySafety::NeverAutomatic, "op={operation:?}");
         assert!(!operation.allows_automatic_retry(), "op={operation:?}");
     }
     assert_eq!(RedisOperation::Publish.atomicity(), RedisAtomicity::None);
-    assert_eq!(
-        RedisOperation::Incr.atomicity(),
-        RedisAtomicity::SingleCommand
-    );
+    assert_eq!(RedisOperation::Incr.atomicity(), RedisAtomicity::SingleCommand);
 }
 
 #[test]
 fn transaction_command_construction() {
     let set = TxCmd::set("k", b"v".to_vec());
-    assert_eq!(
-        set,
-        TxCmd::Set {
-            key: "k".to_owned(),
-            value: b"v".to_vec()
-        }
-    );
+    assert_eq!(set, TxCmd::Set { key: "k".to_owned(), value: b"v".to_vec() });
     assert_eq!(set.command_name(), "SET");
     assert_eq!(set.key(), "k");
 
     let del = TxCmd::del("gone");
-    assert_eq!(
-        del,
-        TxCmd::Del {
-            key: "gone".to_owned()
-        }
-    );
+    assert_eq!(del, TxCmd::Del { key: "gone".to_owned() });
     assert_eq!(del.command_name(), "DEL");
     assert_eq!(del.key(), "gone");
 
     let incr = TxCmd::incr("counter");
-    assert_eq!(
-        incr,
-        TxCmd::Incr {
-            key: "counter".to_owned()
-        }
-    );
+    assert_eq!(incr, TxCmd::Incr { key: "counter".to_owned() });
     assert_eq!(incr.command_name(), "INCR");
     assert_eq!(incr.key(), "counter");
 
     let get = TxCmd::get("read-key");
-    assert_eq!(
-        get,
-        TxCmd::Get {
-            key: "read-key".to_owned()
-        }
-    );
+    assert_eq!(get, TxCmd::Get { key: "read-key".to_owned() });
     assert_eq!(get.command_name(), "GET");
     assert_eq!(get.key(), "read-key");
 
@@ -388,14 +274,8 @@ fn lock_tokens_are_generated_and_verified() {
     assert!(lock_token_matches(&first, &first));
     assert!(!lock_token_matches(&first, &second));
     assert!(!lock_token_matches(&first, ""));
-    assert!(
-        !lock_token_matches(&first, &first[..first.len() - 1]),
-        "截断令牌必须失败"
-    );
-    assert!(
-        !lock_token_matches(&first, &format!("{first}x")),
-        "加长令牌必须失败"
-    );
+    assert!(!lock_token_matches(&first, &first[..first.len() - 1]), "截断令牌必须失败");
+    assert!(!lock_token_matches(&first, &format!("{first}x")), "加长令牌必须失败");
     assert!(lock_token_matches("", ""));
 }
 
@@ -430,14 +310,8 @@ fn secrets_do_not_leak_via_errors_metrics_or_endpoint() {
     let toml_err = RedisConfig::from_toml("password = \"s3cr3t-leak-probe-9f8e\"")
         .expect_err("TOML 明文密码必须被拒绝");
     for err in [&url_err, &toml_err] {
-        assert!(
-            !err.to_string().contains(PASSWORD),
-            "错误文本泄漏密码: {err}"
-        );
-        assert!(
-            !format!("{err:?}").contains(PASSWORD),
-            "错误 Debug 泄漏密码: {err}"
-        );
+        assert!(!err.to_string().contains(PASSWORD), "错误文本泄漏密码: {err}");
+        assert!(!format!("{err:?}").contains(PASSWORD), "错误 Debug 泄漏密码: {err}");
     }
 
     // 观测面：config Debug / display_endpoint、池 metrics_snapshot / endpoint（离线构造）。
